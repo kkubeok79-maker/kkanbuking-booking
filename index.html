@@ -322,6 +322,164 @@ window.KKANBUKING_FIREBASE = {
 /* ===== 공용 저장소 어댑터 =====
    window.KKANBUKING_FIREBASE 설정이 있으면 Firebase(Firestore)로, 없으면 기존 artifact db로 연결한다.
    두 저장소는 collection/doc/get/set/update/delete/where/limit/onSnapshot 모양이 같아 나머지 코드는 그대로 쓴다. */
+
+/* ===== 인증 모듈 (Firebase Auth) =====
+   - 고객: 휴대폰번호 → <번호>[-키]@kkanbuking.app + 비밀번호(6자리 이상)
+   - 관리자: admin@kkanbuking.app / 기기(점수판·가입): device@kkanbuking.app  (roles/{uid}.role 로 권한 확인)
+   - 회원 비밀번호 확인은 보조 앱(verify)으로 해서, 점수판 기기의 로그인 상태를 바꾸지 않는다.
+   - Firebase를 쓰지 않는 환경(데모)에서는 예전 방식(member.password 비교)으로 동작한다. */
+const KAuth = (function(){
+  const DOMAIN='@kkanbuking.app', MIN_PW=6;
+  let role=null, sec=null, gateRes; const gateDone=new Promise(r=>gateRes=r);
+  const fb=()=>window.firebase;
+  const on=()=>window.__dbKind==='firebase' && !!(fb() && fb().auth);
+  const secAuth=()=>{
+    if(!sec){
+      const cfg=window.KKANBUKING_FIREBASE;
+      const a=(fb().apps||[]).find(x=>x.name==='verify') || fb().initializeApp(cfg,'verify');
+      sec=a.auth();
+      try{ sec.setPersistence('none'); }catch(e){}
+    }
+    return sec;
+  };
+  const mail=(phone,key)=>phone+(key?'-'+key:'')+DOMAIN;
+  async function keyDoc(phone){
+    try{ const d=await fb().firestore().doc('authkeys/'+phone).get(); return d.exists?d.data():{}; }catch(e){ return {}; }
+  }
+  function errMsg(e){
+    const c=(e&&e.code)||'';
+    if(/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)) return '핸드폰번호 또는 비밀번호가 일치하지 않습니다.';
+    if(/too-many-requests/.test(c)) return '시도가 너무 많습니다. 잠시 후 다시 시도하세요.';
+    if(/weak-password/.test(c)) return '비밀번호는 '+MIN_PW+'자리 이상 입력하세요.';
+    if(/network/.test(c)) return '네트워크 연결을 확인하세요.';
+    return '인증에 실패했습니다. ('+(c||e&&e.message||'오류')+')';
+  }
+  async function loadRole(user){
+    try{ const d=await fb().firestore().doc('roles/'+user.uid).get(); return d.exists?d.data().role:null; }catch(e){ return null; }
+  }
+  async function signInRole(email,pw,allowed){
+    const auth=fb().auth();
+    try{
+      const cred=await auth.signInWithEmailAndPassword(email,pw);
+      const r=await loadRole(cred.user);
+      if(!allowed.includes(r)){ await auth.signOut(); role=null; return {ok:false,msg:'이 계정은 이 화면을 사용할 권한이 없습니다.'}; }
+      role=r; return {ok:true,role:r};
+    }catch(e){ return {ok:false,msg:/invalid-credential|wrong-password|user-not-found|invalid-login/.test((e&&e.code)||'')?'비밀번호가 일치하지 않습니다.':errMsg(e)}; }
+  }
+  const api={
+    MIN_PW, enabled:on, mail,
+    role:()=>role,
+    pwOk:(pw)=>String(pw||'').length>=(on()?MIN_PW:4),
+    pwRule:()=> on()?MIN_PW+'자리 이상':'4자리 이상',
+    /* 회원 비밀번호 확인 → {ok, msg, needReset} */
+    async verify(member,pw){
+      if(!on()) return {ok: !!member && member.password===pw};
+      const phone=member.phone, kd=await keyDoc(phone);
+      if(kd.reset){
+        const r=await api.register(member,pw,true);
+        return r.ok?{ok:true}:{ok:false,msg:r.msg};
+      }
+      try{ const a=secAuth(); await a.signInWithEmailAndPassword(mail(phone,kd.k),pw); await a.signOut(); return {ok:true}; }
+      catch(e){ return {ok:false,msg:errMsg(e)}; }
+    },
+    /* 신규 가입 / 관리자 초기화 후 새 비밀번호 설정 */
+    async register(member,pw,afterReset){
+      if(!on()) return {ok:true};
+      if(!api.pwOk(pw)) return {ok:false,msg:'비밀번호는 '+MIN_PW+'자리 이상 입력하세요.'};
+      const phone=member.phone, kd=await keyDoc(phone);
+      try{
+        const a=secAuth();
+        await a.createUserWithEmailAndPassword(mail(phone,kd.k),pw);
+        await a.signOut();
+        if(afterReset){ try{ await fb().firestore().doc('authkeys/'+phone).set({k:kd.k||'',reset:false}); }catch(e){} }
+        return {ok:true};
+      }catch(e){
+        if(e&&e.code==='auth/email-already-in-use') return {ok:false,msg:'이미 가입된 핸드폰번호입니다. 비밀번호를 확인하세요.'};
+        return {ok:false,msg:errMsg(e)};
+      }
+    },
+    /* 관리자: 회원 비밀번호 초기화(새 키 발급 → 다음 로그인 때 입력한 비밀번호가 새 비밀번호) */
+    async adminReset(phone){
+      if(!on()) return {ok:true};
+      if(role!=='admin') return {ok:false,msg:'관리자만 가능합니다.'};
+      const k=Math.random().toString(36).slice(2,8);
+      try{ await fb().firestore().doc('authkeys/'+phone).set({k,reset:true}); return {ok:true}; }
+      catch(e){ return {ok:false,msg:errMsg(e)}; }
+    },
+    async adminLogin(id,pw){
+      if(!on()) return {ok:false,demo:true};
+      const email=(id&&String(id).includes('@'))?id:'admin'+DOMAIN;
+      return signInRole(email,pw,['admin']);
+    },
+    /* 점수판 기기에서 '관리자 비밀번호'만 확인(기기의 로그인 상태는 바꾸지 않음) */
+    async verifyAdmin(pw,demoPw){
+      if(!on()) return pw===demoPw;
+      try{ const a=secAuth(); await a.signInWithEmailAndPassword('admin'+DOMAIN,pw); await a.signOut(); return true; }catch(e){ return false; }
+    },
+    async deviceLogin(pw){ return signInRole('device'+DOMAIN,pw,['device','admin']); },
+    async logout(){ try{ await fb().auth().signOut(); }catch(e){} role=null; },
+    /* 고객 앱 로그인(주 세션) */
+    async customerLogin(phone,pw){
+      if(!on()) return {ok:false,demo:true};
+      const kd=await keyDoc(phone);
+      if(kd.reset) return {ok:false,needReset:true,msg:'관리자가 비밀번호를 초기화했습니다. 매장에서 새 비밀번호를 설정해 주세요.'};
+      try{ await fb().auth().signInWithEmailAndPassword(mail(phone,kd.k),pw); role='customer'; return {ok:true}; }
+      catch(e){ return {ok:false,msg:errMsg(e)}; }
+    },
+    /* 고객 앱 가입(주 세션으로 로그인된다) */
+    async customerSignup(phone,pw){
+      if(!on()) return {ok:false,demo:true};
+      if(!api.pwOk(pw)) return {ok:false,msg:'비밀번호는 '+MIN_PW+'자리 이상 입력하세요.'};
+      const kd=await keyDoc(phone);
+      try{ await fb().auth().createUserWithEmailAndPassword(mail(phone,kd.k),pw); role='customer'; return {ok:true}; }
+      catch(e){ return {ok:false,msg:e&&e.code==='auth/email-already-in-use'?'이미 가입된 핸드폰번호입니다.':errMsg(e)}; }
+    },
+    async changePassword(pw){
+      if(!on()) return {ok:true};
+      if(!api.pwOk(pw)) return {ok:false,msg:'비밀번호는 '+MIN_PW+'자리 이상 입력하세요.'};
+      try{ await fb().auth().currentUser.updatePassword(pw); return {ok:true}; }
+      catch(e){ return {ok:false,msg:(e&&e.code==='auth/requires-recent-login')?'보안을 위해 다시 로그인한 뒤 변경해 주세요.':errMsg(e)}; }
+    },
+    signedIn:()=>!!(on() && fb().auth().currentUser),
+    /* 직원 페이지 시작 시 로그인 게이트 */
+    gateDone, release:()=>gateRes(),
+    async gate(){ try{ await api._gate(); } finally { gateRes(); } },
+    async _gate(){
+      const R=window.KKANBUKING_ROLE;
+      if(!on() && !(fb()&&fb().auth)) return;
+      const auth=fb().auth();
+      await new Promise(res=>{ const u=auth.onAuthStateChanged(()=>{u();res();}); }); // 저장된 로그인 복원 대기
+      if(R==='customer' || !R) return;               // 고객 페이지는 고객 로그인 후 접근
+      const need = R==='admin' ? ['admin'] : ['device','admin'];
+      if(auth.currentUser){
+        const r=await loadRole(auth.currentUser);
+        if(need.includes(r)){ role=r; return; }
+        await auth.signOut();
+      }
+      await new Promise(resolve=>{
+        const d=document.createElement('div');
+        d.style.cssText='position:fixed;inset:0;z-index:900;background:#06150f;display:flex;align-items:center;justify-content:center;font-family:inherit;';
+        d.innerHTML='<div style="background:#1c1f1e;border:3px solid #C9A227;border-radius:24px;padding:36px 44px;width:560px;color:#E9EDEA;">'+
+          '<h2 style="color:#F2D067;margin:0 0 18px;font-size:34px;">'+(R==='admin'?'관리자 로그인':'기기 로그인')+'</h2>'+
+          '<input id="kgPw" type="password" placeholder="비밀번호" autocomplete="current-password" style="width:100%;box-sizing:border-box;font-size:28px;padding:14px;border-radius:12px;border:2px solid #1d6b4c;background:#0d3b2c;color:#fff;">'+
+          '<button id="kgBtn" style="width:100%;margin-top:16px;font-size:28px;padding:14px;border:0;border-radius:12px;background:#C9A227;color:#111;font-weight:700;">로그인</button>'+
+          '<p id="kgMsg" style="color:#F19E9E;font-size:22px;min-height:28px;margin:12px 0 0;"></p></div>';
+        document.body.appendChild(d);
+        const pw=d.querySelector('#kgPw'), msg=d.querySelector('#kgMsg');
+        const go=async()=>{
+          msg.textContent='확인 중…';
+          const r=R==='admin'?await api.adminLogin('',pw.value):await api.deviceLogin(pw.value);
+          if(r.ok){ d.remove(); resolve(); } else { msg.textContent=r.msg||'로그인 실패'; pw.select(); }
+        };
+        d.querySelector('#kgBtn').onclick=go;
+        pw.addEventListener('keydown',e=>{ if(e.key==='Enter') go(); });
+        setTimeout(()=>pw.focus(),50);
+      });
+    }
+  };
+  return api;
+})();
+
 const FB_SDK_BASE='https://www.gstatic.com/firebasejs/10.12.2/';
 function _loadScriptOnce(src){
   return new Promise((res,rej)=>{
@@ -340,7 +498,10 @@ async function openSharedDb(){
         await withTo(_loadScriptOnce(FB_SDK_BASE+'firebase-app-compat.js'),8000);
         await withTo(_loadScriptOnce(FB_SDK_BASE+'firebase-firestore-compat.js'),8000);
       }
+      if(!window.firebase.auth) await withTo(_loadScriptOnce(FB_SDK_BASE+'firebase-auth-compat.js'),8000);
       const app = window.firebase.apps && window.firebase.apps.length ? window.firebase.app() : window.firebase.initializeApp(cfg);
+      window.__dbKind='firebase';
+      await KAuth.gate(); // 점수판·가입·관리자 페이지는 로그인(기기/관리자) 후에만 데이터 접근
       const fs = window.firebase.firestore(app);
       try{ await fs.enablePersistence({synchronizeTabs:true}); }catch(e){} // 인터넷이 끊겨도 기록이 쌓였다가 복구 후 동기화
       window.__dbKind='firebase';
@@ -351,6 +512,7 @@ async function openSharedDb(){
     }
   }
   if(!window.__dbKind) window.__dbKind='artifact';
+  KAuth.release();
   return await claude.use('db');
 }
 function initStaffApp(){}
@@ -388,7 +550,7 @@ let dbReady = false;
 async function initDb(){
   try {
     const dbPromise = openSharedDb();
-    const timeoutPromise = new Promise((_, reject)=>setTimeout(()=>reject(new Error('db timeout')), 15000));
+    const timeoutPromise = new Promise((_, reject)=>KAuth.gateDone.then(()=>setTimeout(()=>reject(new Error('db timeout')), 15000))); // 로그인 입력 시간은 제한에 포함하지 않는다
     claudeDb = await Promise.race([dbPromise, timeoutPromise]);
     dbReady = !!claudeDb;
   } catch(e){ dbReady = false; }
@@ -484,8 +646,8 @@ function subscribeBooking(branch, table, seatIdx, onChange){
 }
 function unsubscribeBooking(){ if(bookingUnsub){ bookingUnsub(); bookingUnsub=null; } }
 const sampleMembers = {
-  '01012345678': { name:'홍길동', nick:'길동', phone:'01012345678', password:'1234', score4:180, score3:150, pointsByBranch:{'매탄점':15000,'영통점':3000} },
-  '01099998888': { name:'김민지', nick:'민지', phone:'01099998888', password:'1234', score4:120, score3:100, pointsByBranch:{'매탄점':8000} },
+  '01012345678': { name:'홍길동', nick:'길동', phone:'01012345678', password:'', score4:180, score3:150, pointsByBranch:{'매탄점':15000,'영통점':3000} },
+  '01099998888': { name:'김민지', nick:'민지', phone:'01099998888', password:'', score4:120, score3:100, pointsByBranch:{'매탄점':8000} },
 };
 const GGANBUKING_SLOTS = [
   { key:'dawn',      label:'새벽', range:'01시~07시', startHour:1,  endHour:7 },
@@ -693,7 +855,7 @@ function renderFindPassword(){
     ` : `
     <div class="notice-box" style="border-color:var(--gold);"><div class="notice-text">🔐 (데모) 인증번호: <b style="color:var(--gold);">${pendingSmsCode}</b></div></div>
     <div class="field"><label>인증번호</label><input id="fpCode" maxlength="6" inputmode="numeric"></div>
-    <div class="field"><label>새 비밀번호 (4자리 이상)</label><input id="fpNewPw" type="password" inputmode="numeric" placeholder="4자리 이상"></div>
+    <div class="field"><label>새 비밀번호 (4자리 이상)</label><input id="fpNewPw" type="password" inputmode="numeric" placeholder="6자리 이상"></div>
     <div class="btn-row"><button class="btn btn-gold" id="fpResetBtn">비밀번호 재설정</button></div>
     `}
     <p id="fpMsg" style="color:var(--danger);font-size:13px;padding:0 18px;margin-top:10px;"></p>
@@ -711,7 +873,7 @@ function renderFullSignup(){
     <div class="field"><label>이름 *</label><input id="fsName" placeholder="이름"></div>
     <div class="field"><label>별명 *</label><input id="fsNick" placeholder="게임판에 표시될 별명"></div>
     <div class="field"><label>휴대폰 번호 *</label><input id="fsPhone" placeholder="010-0000-0000" inputmode="numeric" maxlength="13" value="${state.memberPhone?formatPhoneDisplay(state.memberPhone):'010-'}"></div>
-    <div class="field"><label>비밀번호 (4자리 이상) *</label><input id="fsPw" type="password" placeholder="4자리 이상" inputmode="numeric"></div>
+    <div class="field"><label>비밀번호 (4자리 이상) *</label><input id="fsPw" type="password" placeholder="6자리 이상" inputmode="numeric"></div>
     <div class="field"><label>4구점수</label><input id="fsScore4" placeholder="비우면 기본 50점" inputmode="numeric"></div>
     <div class="field"><label>3구점수</label><input id="fsScore3" placeholder="비우면 기본 5점" inputmode="numeric"></div>
     ${!codeSent ? `
@@ -1079,6 +1241,7 @@ function resetToBoard(keepLogin){
 }
 function doLogout(msg){
   unsubscribeBooking(); unsubscribeMember(); pendingSmsCode=null;
+  if(KAuth.enabled()) KAuth.logout();
   sess=null; sessPersist();
   resetToBoard(false); go('board');
   if(msg) toast(msg);
@@ -1095,6 +1258,7 @@ function sessTick(){
 async function tryAutoLogin(){
   const saved = sessStorageLoad();
   if(!saved || !saved.phone) return false;
+  if(KAuth.enabled() && !KAuth.signedIn()) return false; // 로그인 세션이 없으면 자동 로그인하지 않는다
   let m = null;
   try{ m = await loadMember(saved.phone); }catch(e){}
   if(!m) return false;
@@ -1222,17 +1386,29 @@ function wireScreenEvents(){
     if(digits.length!==11){ msgEl.textContent='핸드폰번호 11자리를 입력하세요.'; return; }
     state.memberPhone = digits;
     memberPhoneSubmit.disabled = true; memberPhoneSubmit.textContent = '확인 중...';
-    let member = await loadMember(digits);
-    if(!member){
-      toast('가입된 회원이 없습니다. 회원가입으로 이동합니다.');
-      pendingSmsCode = null;
-      go('fullSignup');
-      return;
-    }
-    if(member.password !== pw){
-      memberPhoneSubmit.disabled = false; memberPhoneSubmit.textContent = '로그인';
-      msgEl.textContent = '비밀번호가 일치하지 않습니다. 안 되면 비밀번호 찾기를 이용하세요.';
-      return;
+    let member;
+    if(KAuth.enabled()){
+      const lr = await KAuth.customerLogin(digits,pw);
+      if(!lr.ok){
+        memberPhoneSubmit.disabled = false; memberPhoneSubmit.textContent = '로그인';
+        msgEl.textContent = (lr.msg||'로그인에 실패했습니다.')+' 가입 전이라면 회원가입을 이용하세요.';
+        return;
+      }
+      member = await loadMember(digits);
+      if(!member){ toast('회원 정보가 없습니다. 회원가입을 진행해 주세요.'); pendingSmsCode=null; go('fullSignup'); return; }
+    } else {
+      member = await loadMember(digits);
+      if(!member){
+        toast('가입된 회원이 없습니다. 회원가입으로 이동합니다.');
+        pendingSmsCode = null;
+        go('fullSignup');
+        return;
+      }
+      if(member.password !== pw){
+        memberPhoneSubmit.disabled = false; memberPhoneSubmit.textContent = '로그인';
+        msgEl.textContent = '비밀번호가 일치하지 않습니다. 안 되면 비밀번호 찾기를 이용하세요.';
+        return;
+      }
     }
     toast('로그인이 완료되었습니다.');
     state.currentMember = member;
@@ -1245,6 +1421,7 @@ function wireScreenEvents(){
 
   const memberFindPwBtn = document.getElementById('memberFindPwBtn');
   if(memberFindPwBtn) memberFindPwBtn.onclick = ()=>{
+    if(KAuth.enabled()){ toast('비밀번호 재설정은 매장 카운터(관리자)에 요청해 주세요.'); return; }
     const digits = document.getElementById('memberPhoneInput').value.replace(/[^0-9]/g,'');
     state.memberPhone = digits || null;
     pendingSmsCode = null;
@@ -1282,9 +1459,10 @@ function wireScreenEvents(){
   const miEdit = document.getElementById('miEdit');
   if(miEdit) miEdit.onclick = ()=>{ go('pwCheck'); };
   const pcOk = document.getElementById('pcOk');
-  if(pcOk) pcOk.onclick = ()=>{
+  if(pcOk) pcOk.onclick = async ()=>{
     const v = document.getElementById('pcPw').value.trim();
-    if(state.currentMember && v===state.currentMember.password){ state.memberEditMode = true; go('memberInfo'); }
+    const pv = state.currentMember ? await KAuth.verify(state.currentMember, v) : {ok:false};
+    if(pv.ok){ state.memberEditMode = true; go('memberInfo'); }
     else document.getElementById('pcMsg').textContent = '비밀번호가 일치하지 않습니다.';
   };
   const miLogout = document.getElementById('miLogout');
@@ -1300,13 +1478,19 @@ function wireScreenEvents(){
     const newPhone = document.getElementById('miPhone').value.replace(/[^0-9]/g,'');
     const newPw = document.getElementById('miPw').value.trim();
     if(newPw){
-      if(newPw.length<4){ toast('비밀번호는 4자리 이상 입력해주세요.'); return; }
-      m.password = newPw;
+      if(!KAuth.pwOk(newPw)){ toast('비밀번호는 '+KAuth.pwRule()+' 입력해주세요.'); return; }
+      if(KAuth.enabled()){
+        const cp = await KAuth.changePassword(newPw);
+        if(!cp.ok){ toast(cp.msg); return; }
+      } else m.password = newPw;
     }
     const score4Raw = document.getElementById('miScore4').value.trim();
     const score3Raw = document.getElementById('miScore3').value.trim();
     m.score4 = score4Raw===''? 50 : Number(score4Raw);
     m.score3 = score3Raw===''? 5 : Number(score3Raw);
+    if(newPhone && newPhone!==oldPhone && KAuth.enabled()){
+      toast('핸드폰번호 변경은 매장 카운터(관리자)에 요청해 주세요.'); return;
+    }
     if(newPhone && newPhone!==oldPhone){
       m.phone = newPhone;
       await saveMember(m);
@@ -1373,7 +1557,7 @@ function wireScreenEvents(){
     if(!name){ toast('이름을 입력해주세요.'); return; }
     if(!nick){ toast('별명을 입력해주세요.'); return; }
     if(phone.length!==11){ toast('휴대폰 번호 11자리를 정확히 입력해주세요.'); return; }
-    if(pw.length<4){ toast('비밀번호는 4자리 이상 입력해주세요.'); return; }
+    if(!KAuth.pwOk(pw)){ toast('비밀번호는 '+KAuth.pwRule()+' 입력해주세요.'); return; }
     state.memberPhone = phone;
     pendingSmsCode = String(Math.floor(100000+Math.random()*900000));
     toast(`(데모) ${phone}로 인증번호가 발송되었습니다.`);
@@ -1390,9 +1574,18 @@ function wireScreenEvents(){
     const pw = document.getElementById('fsPw').value.trim();
     const score4 = document.getElementById('fsScore4').value.trim()===''? 50 : Number(document.getElementById('fsScore4').value);
     const score3 = document.getElementById('fsScore3').value.trim()===''? 5 : Number(document.getElementById('fsScore3').value);
-    let member = await loadMember(phone);
-    if(!member) member = { name, nick, phone, password:pw, score4, score3, pointsByBranch:{} };
-    else { member.name = name; member.nick = nick; member.password = pw; member.score4 = score4; member.score3 = score3; }
+    let member;
+    if(KAuth.enabled()){
+      const sr = await KAuth.customerSignup(phone,pw); // 가입과 동시에 로그인된다
+      if(!sr.ok){ toast(sr.msg); return; }
+      member = await loadMember(phone);
+      if(member){ toast('이미 가입된 번호입니다. 로그인해 주세요.'); go('memberPhone'); return; }
+      member = { name, nick, phone, score4, score3, pointsByBranch:{} };
+    } else {
+      member = await loadMember(phone);
+      if(!member) member = { name, nick, phone, password:pw, score4, score3, pointsByBranch:{} };
+      else { member.name = name; member.nick = nick; member.password = pw; member.score4 = score4; member.score3 = score3; }
+    }
     await saveMember(member);
     pendingSmsCode = null;
     state.currentMember = member;
