@@ -407,6 +407,20 @@ const KAuth = (function(){
       try{ await fb().firestore().doc('authkeys/'+phone).set({k,reset:true}); return {ok:true}; }
       catch(e){ return {ok:false,msg:errMsg(e)}; }
     },
+    /* 고객 본인 재설정: 문자 인증을 통과한 상태(SMS.check keep)에서 새 키를 발급하고 새 비밀번호로 계정을 만든다 */
+    async selfReset(phone,pw){
+      if(!on()) return {ok:true};
+      if(!api.pwOk(pw)) return {ok:false,msg:'비밀번호는 '+MIN_PW+'자리 이상 입력하세요.'};
+      const k=Math.random().toString(36).slice(2,8);
+      try{
+        await SMS.db().doc('authkeys/'+phone).set({k,reset:false});
+        const a=secAuth();
+        await a.createUserWithEmailAndPassword(mail(phone,k),pw);
+        await a.signOut();
+        return {ok:true};
+      }catch(e){ return {ok:false,msg:errMsg(e)}; }
+      finally{ await SMS.finish(); }
+    },
     async adminLogin(id,pw){
       if(!on()) return {ok:false,demo:true};
       const email=(id&&String(id).includes('@'))?id:'admin'+DOMAIN;
@@ -479,6 +493,75 @@ const KAuth = (function(){
     }
   };
   return api;
+})();
+
+/* ===== SMS 본인확인: Firebase 전화 인증(실제 문자) / 그 외 환경은 데모 ===== */
+const SMS = (function(){
+  let demo=null, conf=null, auth=null, ver=null, lastSent={}, busy=false;
+  const fb=()=>window.firebase;
+  const real=()=>window.__dbKind==='firebase' && !!(fb() && fb().auth);
+  function getAuth(){
+    if(!auth){
+      const a=(fb().apps||[]).find(x=>x.name==='sms') || fb().initializeApp(window.KKANBUKING_FIREBASE,'sms');
+      auth=a.auth(); try{ auth.setPersistence('none'); }catch(e){} try{ auth.languageCode='ko'; }catch(e){}
+    }
+    return auth;
+  }
+  function holder(){
+    let h=document.getElementById('smsRecaptcha');
+    if(!h){ h=document.createElement('div'); h.id='smsRecaptcha'; document.body.appendChild(h); }
+    return h;
+  }
+  function resetVer(){ try{ if(ver) ver.clear(); }catch(e){} ver=null; const h=document.getElementById('smsRecaptcha'); if(h) h.innerHTML=''; }
+  const e164=p=>'+82'+String(p).replace(/\D/g,'').replace(/^0/,'');
+  function errMsg(e){
+    const c=(e&&e.code)||'';
+    if(c.includes('too-many-requests')) return '요청이 너무 많습니다. 잠시 후 다시 시도하세요.';
+    if(c.includes('invalid-phone')) return '휴대폰 번호 형식이 올바르지 않습니다.';
+    if(c.includes('quota')) return '오늘 문자 발송 한도를 초과했습니다. 매장에 문의하세요.';
+    if(c.includes('billing') || c.includes('operation-not-allowed') || c.includes('app-not-authorized')) return '문자 인증 설정이 완료되지 않았습니다. 매장에 문의하세요.';
+    if(c.includes('network')) return '네트워크 연결을 확인하세요.';
+    return '문자 발송에 실패했습니다. 잠시 후 다시 시도하세요.';
+  }
+  return {
+    real,
+    demoCode:()=>demo?demo.code:'',
+    async send(phone){
+      if(!real()){
+        demo={phone, code:String(Math.floor(100000+Math.random()*900000))};
+        toast(`(데모) ${phone} 로 인증번호가 발송되었습니다: ${demo.code}`);
+        return true;
+      }
+      const now=Date.now();
+      if(busy) return false;
+      if(lastSent[phone] && now-lastSent[phone]<60000){ toast('재발송은 1분 후에 가능합니다.'); return false; }
+      busy=true;
+      try{
+        resetVer();
+        ver=new (fb().auth.RecaptchaVerifier)(holder(),{size:'invisible'},getAuth().app);
+        conf=await getAuth().signInWithPhoneNumber(e164(phone),ver);
+        lastSent[phone]=now; conf._phone=phone;
+        toast('인증번호를 문자로 보냈습니다. (1~2분 걸릴 수 있습니다)');
+        return true;
+      }catch(e){ resetVer(); conf=null; toast(errMsg(e)); return false; }
+      finally{ busy=false; }
+    },
+    db(){ return fb().firestore(getAuth().app); },
+    async finish(){
+      try{ if(auth && auth.currentUser) await auth.currentUser.delete(); }catch(e){}
+      try{ if(auth) await auth.signOut(); }catch(e){}
+      conf=null; resetVer();
+    },
+    async check(phone, code, keep){
+      if(!real()) return !!demo && demo.phone===phone && demo.code===code;
+      if(!conf || conf._phone!==phone || !/^\d{6}$/.test(code||'')) return false;
+      try{
+        const r=await conf.confirm(code);
+        if(!keep){ try{ await r.user.delete(); }catch(e){} try{ await getAuth().signOut(); }catch(e){} conf=null; resetVer(); }  // 인증용 임시 계정은 바로 삭제
+        return true;
+      }catch(e){ return false; }
+    }
+  };
 })();
 
 const FB_SDK_BASE='https://www.gstatic.com/firebasejs/10.12.2/';
@@ -853,14 +936,8 @@ function setPts(member, branch, val){
   member.pointsByBranch[_bk] = val;
   syncMemberToDb(member);
 }
-function sendVerifyCode(phone){
-  const code = String(Math.floor(100000+Math.random()*900000));
-  state.pendingCode = {phone, code};
-  toast(`(데모) ${phone} 로 인증번호가 발송되었습니다: ${code}`);
-}
-function checkVerifyCode(phone, code){
-  return state.pendingCode && state.pendingCode.phone===phone && state.pendingCode.code===code;
-}
+function sendVerifyCode(phone){ return SMS.send(phone); }
+function checkVerifyCode(phone, code){ return SMS.check(phone, code); }
 
 function pad3(n){ return String(Math.max(0,n|0)).padStart(3,'0'); }
 function digitsOnly(s){ return (s||'').replace(/\D/g,''); }
@@ -3383,15 +3460,15 @@ function entryFindPassword(member){
     <button class="btn gold" id="fpResetBtn" style="display:none;width:100%;">비밀번호 재설정</button>
     <p id="fpMsg" style="color:#F19E9E;margin-top:10px;"></p>
   `);
-  document.getElementById('fpSendBtn').onclick=()=>{
-    sendVerifyCode(member.phone);
+  document.getElementById('fpSendBtn').onclick=async ()=>{
+    if(!(await sendVerifyCode(member.phone))) return;
     document.getElementById('fpCodeWrap').style.display='flex';
     document.getElementById('fpPwWrap').style.display='flex';
     document.getElementById('fpResetBtn').style.display='block';
   };
-  document.getElementById('fpResetBtn').onclick=()=>{
+  document.getElementById('fpResetBtn').onclick=async ()=>{
     const code=document.getElementById('fpCode').value.trim();
-    if(!checkVerifyCode(member.phone,code)){ document.getElementById('fpMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
+    if(!(await checkVerifyCode(member.phone,code))){ document.getElementById('fpMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
     const newPw=document.getElementById('fpNewPw').value.trim();
     if(newPw.length<4){ document.getElementById('fpMsg').textContent='비밀번호는 4자리 이상 입력하세요.'; return; }
     member.password = newPw;
@@ -3417,7 +3494,7 @@ function openStandaloneSignup(){
     <p id="ssMsg" style="color:#F19E9E;margin-top:10px;"></p>
   `);
   setupPhoneAutoFormat(document.getElementById('ssPhone'));
-  document.getElementById('ssSendBtn').onclick=()=>{
+  document.getElementById('ssSendBtn').onclick=async ()=>{
     const name=document.getElementById('ssName').value.trim();
     const nick=document.getElementById('ssNick').value.trim();
     if(!name){ document.getElementById('ssMsg').textContent='이름을 입력하세요.'; return; }
@@ -3427,14 +3504,14 @@ function openStandaloneSignup(){
     const pw=document.getElementById('ssPw').value.trim();
     if(pw.length<4){ document.getElementById('ssMsg').textContent='비밀번호는 4자리 이상 입력하세요.'; return; }
     if(findMember(phone)){ document.getElementById('ssMsg').textContent='이미 가입된 핸드폰번호입니다.'; return; }
-    sendVerifyCode(phone);
+    if(!(await sendVerifyCode(phone))) return;
     document.getElementById('ssCodeWrap').style.display='flex';
     document.getElementById('ssConfirmBtn').style.display='block';
   };
   document.getElementById('ssConfirmBtn').onclick=async()=>{
     const phone=digitsOnly(document.getElementById('ssPhone').value);
     const code=document.getElementById('ssCode').value.trim();
-    if(!checkVerifyCode(phone,code)){ document.getElementById('ssMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
+    if(!(await checkVerifyCode(phone,code))){ document.getElementById('ssMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
     const ssPw=document.getElementById('ssPw').value.trim();
     if(!KAuth.pwOk(ssPw)){ document.getElementById('ssMsg').textContent='비밀번호는 '+KAuth.pwRule()+' 입력하세요.'; return; }
     const rg=await KAuth.register({phone},ssPw);
@@ -3468,7 +3545,7 @@ function entryGuestSignup(seat, prefillPhone){
     <p id="suMsg" style="color:#F19E9E;margin-top:10px;"></p>
   `);
   setupPhoneAutoFormat(document.getElementById('suPhone'));
-  document.getElementById('suSendBtn').onclick=()=>{
+  document.getElementById('suSendBtn').onclick=async ()=>{
     const name=document.getElementById('suName').value.trim();
     const nick=document.getElementById('suNick').value.trim();
     if(!name){ document.getElementById('suMsg').textContent='이름을 입력하세요.'; return; }
@@ -3477,14 +3554,14 @@ function entryGuestSignup(seat, prefillPhone){
     if(phone.length!==11){ document.getElementById('suMsg').textContent='핸드폰번호 11자리를 입력하세요.'; return; }
     const pw=document.getElementById('suPw').value.trim();
     if(!KAuth.pwOk(pw)){ document.getElementById('suMsg').textContent='비밀번호는 '+KAuth.pwRule()+' 입력하세요.'; return; }
-    sendVerifyCode(phone);
+    if(!(await sendVerifyCode(phone))) return;
     document.getElementById('suCodeWrap').style.display='flex';
     document.getElementById('suConfirmBtn').style.display='block';
   };
   document.getElementById('suConfirmBtn').onclick=async()=>{
     const phone=digitsOnly(document.getElementById('suPhone').value);
     const code=document.getElementById('suCode').value.trim();
-    if(!checkVerifyCode(phone,code)){ document.getElementById('suMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
+    if(!(await checkVerifyCode(phone,code))){ document.getElementById('suMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
     const suPw=document.getElementById('suPw').value.trim();
     const existing = findMember(phone);
     if(existing){
@@ -5260,20 +5337,20 @@ function openSettingsFindPassword(){
     <p id="setFindMsg" style="color:#F19E9E;margin-top:10px;"></p>
   `);
   setupPhoneAutoFormat(document.getElementById('setFindPhone'));
-  document.getElementById('setFindSendBtn').onclick=()=>{
+  document.getElementById('setFindSendBtn').onclick=async ()=>{
     const phone=digitsOnly(document.getElementById('setFindPhone').value);
     if(!state.settingsAccount.phone || phone!==state.settingsAccount.phone){
       document.getElementById('setFindMsg').textContent='등록된 핸드폰번호가 없거나 일치하지 않습니다.';
       return;
     }
-    sendVerifyCode(phone);
+    if(!(await sendVerifyCode(phone))) return;
     document.getElementById('setFindCodeWrap').style.display='flex';
     document.getElementById('setFindConfirmBtn').style.display='block';
   };
-  document.getElementById('setFindConfirmBtn').onclick=()=>{
+  document.getElementById('setFindConfirmBtn').onclick=async ()=>{
     const phone=digitsOnly(document.getElementById('setFindPhone').value);
     const code=document.getElementById('setFindCode').value.trim();
-    if(!checkVerifyCode(phone,code)){ document.getElementById('setFindMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
+    if(!(await checkVerifyCode(phone,code))){ document.getElementById('setFindMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
     toast(`(문자발송 완료) 아이디: ${state.settingsAccount.username} / 비밀번호: ${state.settingsAccount.password}`);
     goBackModal();
   };
@@ -5566,20 +5643,20 @@ function openHqFindPassword(){
     <p id="hqFindMsg" style="color:#F19E9E;margin-top:10px;"></p>
   `);
   setupPhoneAutoFormat(document.getElementById('hqFindPhone'));
-  document.getElementById('hqFindSendBtn').onclick=()=>{
+  document.getElementById('hqFindSendBtn').onclick=async ()=>{
     const phone=digitsOnly(document.getElementById('hqFindPhone').value);
     if(!state.hq.phone || phone!==state.hq.phone){
       document.getElementById('hqFindMsg').textContent='등록된 핸드폰번호가 없거나 일치하지 않습니다. (프로필에서 먼저 등록하세요)';
       return;
     }
-    sendVerifyCode(phone);
+    if(!(await sendVerifyCode(phone))) return;
     document.getElementById('hqFindCodeWrap').style.display='flex';
     document.getElementById('hqFindConfirmBtn').style.display='block';
   };
-  document.getElementById('hqFindConfirmBtn').onclick=()=>{
+  document.getElementById('hqFindConfirmBtn').onclick=async ()=>{
     const phone=digitsOnly(document.getElementById('hqFindPhone').value);
     const code=document.getElementById('hqFindCode').value.trim();
-    if(!checkVerifyCode(phone,code)){ document.getElementById('hqFindMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
+    if(!(await checkVerifyCode(phone,code))){ document.getElementById('hqFindMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
     toast(`(문자발송 완료) 아이디: ${state.hq.username} / 비밀번호: ${state.hq.password}`);
     goBackModal();
   };
@@ -5811,15 +5888,15 @@ function openBranchFindPassword(b){
     <button class="btn gold" id="bfConfirmBtn" style="display:none;width:100%;">확인 (지점명·비밀번호 문자로 받기)</button>
     <p id="bfMsg" style="color:#F19E9E;margin-top:10px;"></p>
   `);
-  document.getElementById('bfSendBtn').onclick=()=>{
+  document.getElementById('bfSendBtn').onclick=async ()=>{
     if(!b.phone){ document.getElementById('bfMsg').textContent='등록된 전화번호가 없습니다.'; return; }
-    sendVerifyCode(b.phone);
+    if(!(await sendVerifyCode(b.phone))) return;
     document.getElementById('bfCodeWrap').style.display='flex';
     document.getElementById('bfConfirmBtn').style.display='block';
   };
-  document.getElementById('bfConfirmBtn').onclick=()=>{
+  document.getElementById('bfConfirmBtn').onclick=async ()=>{
     const code=document.getElementById('bfCode').value.trim();
-    if(!checkVerifyCode(b.phone,code)){ document.getElementById('bfMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
+    if(!(await checkVerifyCode(b.phone,code))){ document.getElementById('bfMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
     toast(`(문자발송 완료) 지점명: ${b.name} / 비밀번호: ${b.password}`);
     goBackModal();
   };
@@ -6488,19 +6565,19 @@ function openCustomerBookingAuth(b, t){
       <p id="cbGuestMsg" style="color:#F19E9E;margin-top:10px;"></p>
     `);
     setupPhoneAutoFormat(document.getElementById('cbGPhone'));
-    document.getElementById('cbGuestSendBtn').onclick=()=>{
+    document.getElementById('cbGuestSendBtn').onclick=async ()=>{
       const phone=digitsOnly(document.getElementById('cbGPhone').value);
       if(phone.length!==11){ document.getElementById('cbGuestMsg').textContent='핸드폰번호 11자리를 입력하세요.'; return; }
       const pw=document.getElementById('cbGPw').value.trim();
       if(!KAuth.pwOk(pw)){ document.getElementById('cbGuestMsg').textContent='비밀번호는 '+KAuth.pwRule()+' 입력하세요.'; return; }
-      sendVerifyCode(phone);
+      if(!(await sendVerifyCode(phone))) return;
       document.getElementById('cbGuestCodeWrap').style.display='flex';
       document.getElementById('cbGuestDone').style.display='block';
     };
     document.getElementById('cbGuestDone').onclick=async()=>{
       const phone=digitsOnly(document.getElementById('cbGPhone').value);
       const code=document.getElementById('cbGuestCode').value.trim();
-      if(!checkVerifyCode(phone,code)){ document.getElementById('cbGuestMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
+      if(!(await checkVerifyCode(phone,code))){ document.getElementById('cbGuestMsg').textContent='인증번호가 일치하지 않습니다.'; return; }
       const name=document.getElementById('cbName').value.trim()||'회원';
       const nick=document.getElementById('cbNick').value.trim()||'게스트';
       const s4=Number(document.getElementById('cbS4').value)||0;

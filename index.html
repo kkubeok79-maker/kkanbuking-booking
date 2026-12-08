@@ -406,6 +406,20 @@ const KAuth = (function(){
       try{ await fb().firestore().doc('authkeys/'+phone).set({k,reset:true}); return {ok:true}; }
       catch(e){ return {ok:false,msg:errMsg(e)}; }
     },
+    /* 고객 본인 재설정: 문자 인증을 통과한 상태(SMS.check keep)에서 새 키를 발급하고 새 비밀번호로 계정을 만든다 */
+    async selfReset(phone,pw){
+      if(!on()) return {ok:true};
+      if(!api.pwOk(pw)) return {ok:false,msg:'비밀번호는 '+MIN_PW+'자리 이상 입력하세요.'};
+      const k=Math.random().toString(36).slice(2,8);
+      try{
+        await SMS.db().doc('authkeys/'+phone).set({k,reset:false});
+        const a=secAuth();
+        await a.createUserWithEmailAndPassword(mail(phone,k),pw);
+        await a.signOut();
+        return {ok:true};
+      }catch(e){ return {ok:false,msg:errMsg(e)}; }
+      finally{ await SMS.finish(); }
+    },
     async adminLogin(id,pw){
       if(!on()) return {ok:false,demo:true};
       const email=(id&&String(id).includes('@'))?id:'admin'+DOMAIN;
@@ -478,6 +492,75 @@ const KAuth = (function(){
     }
   };
   return api;
+})();
+
+/* ===== SMS 본인확인: Firebase 전화 인증(실제 문자) / 그 외 환경은 데모 ===== */
+const SMS = (function(){
+  let demo=null, conf=null, auth=null, ver=null, lastSent={}, busy=false;
+  const fb=()=>window.firebase;
+  const real=()=>window.__dbKind==='firebase' && !!(fb() && fb().auth);
+  function getAuth(){
+    if(!auth){
+      const a=(fb().apps||[]).find(x=>x.name==='sms') || fb().initializeApp(window.KKANBUKING_FIREBASE,'sms');
+      auth=a.auth(); try{ auth.setPersistence('none'); }catch(e){} try{ auth.languageCode='ko'; }catch(e){}
+    }
+    return auth;
+  }
+  function holder(){
+    let h=document.getElementById('smsRecaptcha');
+    if(!h){ h=document.createElement('div'); h.id='smsRecaptcha'; document.body.appendChild(h); }
+    return h;
+  }
+  function resetVer(){ try{ if(ver) ver.clear(); }catch(e){} ver=null; const h=document.getElementById('smsRecaptcha'); if(h) h.innerHTML=''; }
+  const e164=p=>'+82'+String(p).replace(/\D/g,'').replace(/^0/,'');
+  function errMsg(e){
+    const c=(e&&e.code)||'';
+    if(c.includes('too-many-requests')) return '요청이 너무 많습니다. 잠시 후 다시 시도하세요.';
+    if(c.includes('invalid-phone')) return '휴대폰 번호 형식이 올바르지 않습니다.';
+    if(c.includes('quota')) return '오늘 문자 발송 한도를 초과했습니다. 매장에 문의하세요.';
+    if(c.includes('billing') || c.includes('operation-not-allowed') || c.includes('app-not-authorized')) return '문자 인증 설정이 완료되지 않았습니다. 매장에 문의하세요.';
+    if(c.includes('network')) return '네트워크 연결을 확인하세요.';
+    return '문자 발송에 실패했습니다. 잠시 후 다시 시도하세요.';
+  }
+  return {
+    real,
+    demoCode:()=>demo?demo.code:'',
+    async send(phone){
+      if(!real()){
+        demo={phone, code:String(Math.floor(100000+Math.random()*900000))};
+        toast(`(데모) ${phone} 로 인증번호가 발송되었습니다: ${demo.code}`);
+        return true;
+      }
+      const now=Date.now();
+      if(busy) return false;
+      if(lastSent[phone] && now-lastSent[phone]<60000){ toast('재발송은 1분 후에 가능합니다.'); return false; }
+      busy=true;
+      try{
+        resetVer();
+        ver=new (fb().auth.RecaptchaVerifier)(holder(),{size:'invisible'},getAuth().app);
+        conf=await getAuth().signInWithPhoneNumber(e164(phone),ver);
+        lastSent[phone]=now; conf._phone=phone;
+        toast('인증번호를 문자로 보냈습니다. (1~2분 걸릴 수 있습니다)');
+        return true;
+      }catch(e){ resetVer(); conf=null; toast(errMsg(e)); return false; }
+      finally{ busy=false; }
+    },
+    db(){ return fb().firestore(getAuth().app); },
+    async finish(){
+      try{ if(auth && auth.currentUser) await auth.currentUser.delete(); }catch(e){}
+      try{ if(auth) await auth.signOut(); }catch(e){}
+      conf=null; resetVer();
+    },
+    async check(phone, code, keep){
+      if(!real()) return !!demo && demo.phone===phone && demo.code===code;
+      if(!conf || conf._phone!==phone || !/^\d{6}$/.test(code||'')) return false;
+      try{
+        const r=await conf.confirm(code);
+        if(!keep){ try{ await r.user.delete(); }catch(e){} try{ await getAuth().signOut(); }catch(e){} conf=null; resetVer(); }  // 인증용 임시 계정은 바로 삭제
+        return true;
+      }catch(e){ return false; }
+    }
+  };
 })();
 
 const FB_SDK_BASE='https://www.gstatic.com/firebasejs/10.12.2/';
@@ -869,7 +952,7 @@ function renderFindPassword(){
     ${!codeSent ? `
     <div class="btn-row"><button class="btn btn-outline" id="fpSendBtn">인증번호 문자발송</button></div>
     ` : `
-    <div class="notice-box" style="border-color:var(--gold);"><div class="notice-text">🔐 (데모) 인증번호: <b style="color:var(--gold);">${pendingSmsCode}</b></div></div>
+    ${SMS.real()?'<div class="notice-box" style="border-color:var(--gold);"><div class="notice-text">🔐 문자로 받은 인증번호 6자리를 입력하세요.</div></div>':'<div class="notice-box" style="border-color:var(--gold);"><div class="notice-text">🔐 (데모) 인증번호: <b style="color:var(--gold);">${SMS.demoCode()}</b></div></div>'}
     <div class="field"><label>인증번호</label><input id="fpCode" maxlength="6" inputmode="numeric"></div>
     <div class="field"><label>새 비밀번호 (4자리 이상)</label><input id="fpNewPw" type="password" inputmode="numeric" placeholder="6자리 이상"></div>
     <div class="btn-row"><button class="btn btn-gold" id="fpResetBtn">비밀번호 재설정</button></div>
@@ -895,7 +978,7 @@ function renderFullSignup(){
     ${!codeSent ? `
     <div class="btn-row"><button class="btn btn-gold" id="fsSendBtn">인증번호 문자발송</button></div>
     ` : `
-    <div class="notice-box" style="border-color:var(--gold);"><div class="notice-text">🔐 (데모) 인증번호: <b style="color:var(--gold);">${pendingSmsCode}</b></div></div>
+    ${SMS.real()?'<div class="notice-box" style="border-color:var(--gold);"><div class="notice-text">🔐 문자로 받은 인증번호 6자리를 입력하세요.</div></div>':'<div class="notice-box" style="border-color:var(--gold);"><div class="notice-text">🔐 (데모) 인증번호: <b style="color:var(--gold);">${SMS.demoCode()}</b></div></div>'}
     <div class="field"><label>인증번호 입력</label><input id="fsCode" maxlength="6" inputmode="numeric"></div>
     <div class="btn-row"><button class="btn btn-gold" id="fsConfirmBtn">가입 완료</button></div>
     `}
@@ -1452,8 +1535,8 @@ function wireScreenEvents(){
     const member = await loadMember(digits);
     if(!member){ msgEl.textContent='가입된 회원이 없습니다.'; return; }
     state.memberPhone = digits;
-    pendingSmsCode = String(Math.floor(100000+Math.random()*900000));
-    toast(`(데모) ${digits}로 인증번호가 발송되었습니다.`);
+    if(!(await SMS.send(digits))) return;
+    pendingSmsCode = 'sent';
     go('findPassword');
   };
 
@@ -1461,12 +1544,17 @@ function wireScreenEvents(){
   if(fpResetBtn) fpResetBtn.onclick = async ()=>{
     const code = document.getElementById('fpCode').value.trim();
     const msgEl = document.getElementById('fpMsg');
-    if(code !== pendingSmsCode){ msgEl.textContent='인증번호가 일치하지 않습니다.'; return; }
     const newPw = document.getElementById('fpNewPw').value.trim();
-    if(newPw.length<4){ msgEl.textContent='비밀번호는 4자리 이상 입력하세요.'; return; }
-    const member = await loadMember(state.memberPhone);
-    member.password = newPw;
-    await saveMember(member);
+    if(!KAuth.pwOk(newPw)){ msgEl.textContent='비밀번호는 '+KAuth.pwRule()+' 입력하세요.'; return; }
+    if(!(await SMS.check(state.memberPhone,code,true))){ msgEl.textContent='인증번호가 일치하지 않습니다.'; return; }
+    if(KAuth.enabled()){
+      const rr=await KAuth.selfReset(state.memberPhone,newPw);
+      if(!rr.ok){ msgEl.textContent=rr.msg||'재설정에 실패했습니다.'; return; }
+    }else{
+      const member = await loadMember(state.memberPhone);
+      member.password = newPw;
+      await saveMember(member);
+    }
     pendingSmsCode = null;
     toast('비밀번호가 재설정되었습니다. 새 비밀번호로 로그인하세요.');
     go('memberPhone');
@@ -1565,7 +1653,7 @@ function wireScreenEvents(){
   });
 
   const fsSendBtn = document.getElementById('fsSendBtn');
-  if(fsSendBtn) fsSendBtn.onclick = ()=>{
+  if(fsSendBtn) fsSendBtn.onclick = async ()=>{
     const name = document.getElementById('fsName').value.trim();
     const nick = document.getElementById('fsNick').value.trim();
     const phone = document.getElementById('fsPhone').value.replace(/[^0-9]/g,'');
@@ -1575,15 +1663,15 @@ function wireScreenEvents(){
     if(phone.length!==11){ toast('휴대폰 번호 11자리를 정확히 입력해주세요.'); return; }
     if(!KAuth.pwOk(pw)){ toast('비밀번호는 '+KAuth.pwRule()+' 입력해주세요.'); return; }
     state.memberPhone = phone;
-    pendingSmsCode = String(Math.floor(100000+Math.random()*900000));
-    toast(`(데모) ${phone}로 인증번호가 발송되었습니다.`);
+    if(!(await SMS.send(phone))) return;
+    pendingSmsCode = 'sent';
     go('fullSignup');
   };
 
   const fsConfirmBtn = document.getElementById('fsConfirmBtn');
   if(fsConfirmBtn) fsConfirmBtn.onclick = async ()=>{
     const code = document.getElementById('fsCode').value.trim();
-    if(code !== pendingSmsCode){ toast('인증번호가 일치하지 않습니다.'); return; }
+    if(!(await SMS.check(document.getElementById('fsPhone').value.replace(/[^0-9]/g,''),code))){ toast('인증번호가 일치하지 않습니다.'); return; }
     const name = document.getElementById('fsName').value.trim();
     const nick = document.getElementById('fsNick').value.trim();
     const phone = document.getElementById('fsPhone').value.replace(/[^0-9]/g,'');
