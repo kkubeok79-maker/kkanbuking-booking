@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>깐부킹당구장 통합앱</title>
+<style>
+/* ===== 스태프 앱 스타일 ===== */
+
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:'Noto Sans KR',sans-serif;}
+  #viewport{position:fixed;inset:0;overflow:hidden;background:#000;}
+  #stage{
+    position:absolute;left:50%;top:50%;
+    width:1920px;height:1080px;
+    background:radial-gradient(ellipse at top, #12513C 0%, #0B3D2E 55%, #072A20 100%);
+    transform-origin:center center;
+    box-shadow:0 0 40px rgba(0,0,0,.6);
+  }
+  .cell{position:absolute;border:2px solid #C9A227;box-sizing:border-box;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none;}
+  #stage.tm .hdr .label, #stage.six .hdr .label{font-size:20px !important;white-space:nowrap;}
+  #stage.tm .hdr .label{font-size:17px !important;}
+  .cell.touch{cursor:pointer;}
+  #stage .cell{border-radius:5px;}
+  #stage [id^=th-], #stage [id^=tt-]{border-radius:6px;}
+  #stage #gameSettingsBtn,#stage #startBtn,#stage #turnBtn,#stage #brandInfo,#stage #g7RestartMove,#stage #g5,#stage #g1,#stage #g13,#stage #g8{border-radius:7px;}
+  .cell.touch:active{filter:brightness(1.15);}
+  .label{font-weight:900;color:#F5F1E6;text-align:center;line-height:1.15;}
+  .headword{font-family:'Noto Serif KR',serif;font-weight:900;color:#E4C766;text-align:center;line-height:1.2;}
+  .sub{font-size:16px;color:#B9C4BC;font-weight:500;}
+  .bigscore{font-weight:900;color:#FFFFFF;font-family:'Noto Sans KR',sans-serif;}
+  .ball{border-radius:50%;box-shadow:inset -6px -6px 12px rgba(0,0,0,.15), 2px 2px 4px rgba(0,0,0,.3);}
+  .ball.white{background:radial-gradient(circle at 35% 30%,#fff,#e9e5d6);}
+  .ball.yellow{background:radial-gradient(circle at 35% 30%,#FFFDE7,#FFD700);}
+  .arrow{font-size:44px;font-weight:900;color:#E4C766;}
+  .seatword{font-size:20px;font-weight:700;color:#B9C4BC;font-family:'Noto Serif KR',serif;}
+  .flash{animation:flashKey 0.9s ease-in-out 3;}
+  @keyframes entSa{0%{opacity:0;background-position:100% 0}8%{opacity:1;background-position:100% 0}38%{opacity:1;background-position:0% 0}45%{opacity:1;background-position:0% 0}50%,100%{opacity:0;background-position:0% 0}}
+  @keyframes entSb{0%,50%{opacity:0;background-position:100% 0}58%{opacity:1;background-position:100% 0}88%{opacity:1;background-position:0% 0}95%{opacity:1;background-position:0% 0}100%{opacity:0;background-position:0% 0}}
+  .entryWrap{display:grid;place-items:center;}
+  .entryWrap span{grid-area:1/1;white-space:nowrap;letter-spacing:2px;font-weight:500;color:transparent;background:linear-gradient(100deg,#E0761A 0%,#E0761A 42%,#FFE3B8 50%,#E0761A 58%,#E0761A 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;}
+  .entryWrap .ea{animation:entSa 6s ease-in-out infinite;}
+  .entryWrap .eb{animation:entSb 6s ease-in-out infinite;}
+  @keyframes flashKey{0%,100%{box-shadow:none;}50%{box-shadow:0 0 0 8px rgba(201,162,39,.85) inset;}}
+  .bookBlink{animation:bookBlink 3s ease-in-out infinite;}
+  @keyframes bookBlink{0%,100%{opacity:1;}50%{opacity:.25;}}
+  .rankCelebrate{animation:rankBlink 0.5s ease-in-out infinite;}
+  @keyframes rankBlink{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.4;transform:scale(1.05);}}
+  .turnActive{outline:5px solid #C9A227;outline-offset:-5px;animation:turnBlink 1s ease-in-out infinite;}
+  @keyframes turnBlink{0%,100%{box-shadow:0 0 0 6px rgba(201,162,39,.9) inset;}50%{box-shadow:0 0 0 6px rgba(201,162,39,.1) inset;}}
+
+  /* overlay/modal */
+  .overlay{position:fixed;inset:0;background:rgba(4,10,8,.72);display:none;align-items:center;justify-content:center;z-index:500;}
+#modalBody.kbOpenPad{padding-bottom:560px;}
+  .overlay.open{display:flex;}
+  .modal{background:#1B1F1D;color:#F5F1E6;border:3px solid #C9A227;border-radius:21px;padding:35px;max-width:747px;width:94%;max-height:92vh;overflow:auto;font-size:24px;position:relative;}
+  .modalClose{position:absolute;top:19px;right:19px;width:51px;height:51px;border-radius:50%;border:2px solid #C9A227;background:#0B3D2E;color:#E4C766;font-size:27px;font-weight:900;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:10;}
+  .modalClose:active{filter:brightness(1.3);}
+  .modalBack{position:absolute;top:19px;right:80px;width:51px;height:51px;border-radius:50%;border:2px solid #C9A227;background:#0B3D2E;color:#E4C766;font-size:27px;font-weight:900;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:10;}
+  .modalBack:active{filter:brightness(1.3);}
+  .modal h3{color:#E4C766;margin-bottom:19px;font-family:'Noto Serif KR',serif;font-size:1.4em;}
+  .modal label{display:flex;flex-direction:column;gap:8px;margin-bottom:16px;font-size:20px;color:#B9C4BC;}
+  .modal input,.modal select{background:#0B3D2E;border:2px solid #264F3F;color:#fff;padding:13px 16px;border-radius:11px;font-size:21px;}
+  .modal input[type=checkbox]{transform:scale(1.8);padding:0;}
+  .modal .row{display:flex;gap:13px;flex-wrap:wrap;margin-top:13px;}
+  .btn{border:none;border-radius:13px;padding:16px 24px;font-weight:800;font-size:20px;background:#12513C;color:#fff;cursor:pointer;}
+  .btn.gold{background:#C9A227;color:#111;}
+  .btn.danger{background:#B23B3B;color:#fff;}
+  .btn:active{filter:brightness(.9);}
+  .plist{display:flex;flex-direction:column;gap:13px;margin:19px 0;}
+  .prow{display:flex;justify-content:space-between;align-items:center;background:#0B3D2E;padding:13px 19px;border-radius:13px;}
+  .swBox{position:relative;width:86px;height:40px;flex:0 0 auto;}
+  .swBox input{opacity:0;width:0;height:0;}
+  .swSlider{position:absolute;inset:0;background:#3a4440;border-radius:999px;cursor:pointer;transition:.2s;}
+  .swSlider:before{content:"";position:absolute;width:32px;height:32px;left:4px;top:4px;background:#fff;border-radius:50%;transition:.2s;z-index:2;}
+  .swSlider::after{content:"OFF";position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:13px;font-weight:900;color:#cfd8d3;}
+  .swBox input:checked + .swSlider{background:#C9A227;}
+  .swBox input:checked + .swSlider:before{transform:translateX(46px);}
+  .swBox input:checked + .swSlider::after{content:"ON";left:8px;right:auto;color:#111;}
+  .devGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:16px;margin:12px 0;}
+  .devItem{background:#0B3D2E;border:1px solid #264F3F;border-radius:14px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:20px;}
+  .toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:#12513C;border:1px solid #C9A227;color:#fff;padding:14px 24px;border-radius:12px;font-weight:800;z-index:600;display:none;}
+
+  /* 화면 키보드 */
+  #onScreenKeyboard{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:96%;max-width:1120px;background:#0B1512;border:4px solid #C9A227;border-bottom:none;border-radius:32px 32px 0 0;padding:32px;z-index:700;display:none;box-shadow:0 -10px 40px rgba(0,0,0,.6);}
+  .kbRow{display:flex;gap:14px;justify-content:center;margin-bottom:14px;flex-wrap:nowrap;}
+  .kbKey{flex:1;max-width:150px;min-width:64px;height:96px;background:#1B1F1D;border:2px solid #264F3F;border-radius:16px;color:#F5F1E6;font-size:38px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .kbKey:active{background:#12513C;}
+  .kbKey.wide{max-width:340px;flex:2;}
+  .kbKey.gold{background:#C9A227;color:#111;border-color:#C9A227;}
+  .kbKey.danger{background:#B23B3B;color:#fff;border-color:#B23B3B;}
+  .kbNumGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;max-width:576px;margin:0 auto;}
+  .kbNumKey{height:112px;background:#1B1F1D;border:2px solid #264F3F;border-radius:16px;color:#F5F1E6;font-size:47px;font-weight:900;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .kbNumKey:active{background:#12513C;}
+  .kbStepBtn{width:135px;height:135px;border-radius:50%;background:#C9A227;color:#111;font-size:67px;font-weight:900;display:flex;align-items:center;justify-content:center;cursor:pointer;border:none;flex:0 0 auto;}
+  .kbStepBtn:active{filter:brightness(1.2);}
+  .kbNumWrap{display:flex;gap:32px;justify-content:center;align-items:center;flex-wrap:wrap;}
+  #onScreenKeyboard.kbScale90{transform:translateX(-50%) scale(0.9);transform-origin:bottom center;}
+
+
+/* ===== 고객부킹판 스타일 (#stageWrap 범위로 격리) ===== */
+
+#stageWrap {
+    --felt-dark: #0B3D2E;
+    --felt: #0F4736;
+    --felt-light: #12513C;
+    --gold: #E4C766;
+    --gold-line: #C9A227;
+    --cream: #F5F1E6;
+    --muted: #9FB3A9;
+    --danger: #E0665A;
+    box-sizing: border-box;
+  }
+#stageWrap * { box-sizing: border-box; }
+#stageWrap {
+    margin: 0; padding: 0;
+    background: #06140F;
+    font-family: -apple-system, "Pretendard", "Malgun Gothic", sans-serif;
+    color: var(--cream);
+    height: 100%;
+  }
+#stageWrap {
+    width: 390px;
+    height: 844px;
+    margin: 0 auto;
+    position: relative;
+    background: radial-gradient(circle at 50% -10%, #16593F 0%, #0B3D2E 55%, #062A1F 100%);
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(0,0,0,0.6);
+  }
+  @media (max-width: 400px) {
+#stageWrap { width: 100vw; height: 100vh; box-shadow: none; }
+  }
+#stageWrap #screen {
+    position: absolute; inset: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+#stageWrap .top-bar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 16px 18px 4px;
+  }
+#stageWrap .back-btn {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: var(--cream); font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+#stageWrap .logo-mark {
+    text-align: center; padding: 18px 0 2px;
+    font-size: 40px; line-height: 1;
+    filter: drop-shadow(0 4px 10px rgba(0,0,0,0.4));
+  }
+#stageWrap .logo-balls {
+    text-align: center;
+    font-size: 22px;
+    letter-spacing: 4px;
+    margin-top: 2px;
+  }
+#stageWrap .brand-name {
+    text-align: center;
+    font-size: 22px; font-weight: 800;
+    letter-spacing: 0.5px;
+    color: var(--gold);
+    margin-top: 6px;
+  }
+#stageWrap .branch-name {
+    text-align: center; color: var(--muted);
+    font-size: 13px; margin-top: 3px;
+  }
+#stageWrap .notice-box {
+    margin: 16px 18px;
+    background: rgba(0,0,0,0.18);
+    border: 1px solid var(--gold-line);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+#stageWrap .notice-label {
+    font-size: 12px; color: #7FDB9E; font-weight: 700;
+    margin-bottom: 4px;
+  }
+#stageWrap .notice-text {
+    font-size: 13px; color: var(--cream);
+    line-height: 1.55; white-space: pre-wrap;
+  }
+#stageWrap .section-title {
+    padding: 4px 18px 8px;
+    font-size: 14px; color: var(--muted);
+  }
+#stageWrap .btn-row { display: flex; gap: 10px; padding: 0 18px; }
+#stageWrap .btn {
+    flex: 1; padding: 13px 0; border-radius: 10px;
+    border: none; font-size: 15px; font-weight: 700;
+    cursor: pointer; text-align: center;
+  }
+#stageWrap .btn-gold { background: var(--gold); color: #1C2B22; }
+#stageWrap .btn-outline { background: transparent; color: var(--cream); border: 1px solid rgba(255,255,255,0.3); }
+#stageWrap .btn-danger { background: var(--danger); color: #2B0E0A; }
+#stageWrap .btn:disabled { opacity: 0.35; cursor: default; }
+
+#stageWrap .circle-btn-row { display: flex; justify-content: center; gap: 22px; padding: 6px 18px; }
+#stageWrap .circle-btn-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; }
+#stageWrap .circle-btn {
+    width: calc((390px - 36px - 22px) / 2 * 0.667);
+    height: calc((390px - 36px - 22px) / 2 * 0.667);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 800;
+    border: none;
+  }
+#stageWrap .circle-btn.member { background: var(--gold); color: #1C2B22; box-shadow: 0 4px 14px rgba(228,199,102,0.35); }
+#stageWrap .circle-btn.guest { background: #F5F1E6; color: #1C2B22; box-shadow: 0 4px 14px rgba(245,241,230,0.25); }
+#stageWrap .circle-btn-label { font-size: 13px; color: var(--muted); }
+
+#stageWrap .brand-tagline {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    text-align: center; padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+    font-size: 11px; color: var(--muted);
+    background: linear-gradient(to top, rgba(0,0,0,0.25), transparent);
+  }
+
+#stageWrap .table-list { padding: 6px 18px 24px; display: flex; flex-direction: column; gap: 10px; }
+#stageWrap .table-card {
+    background: var(--felt-light);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 12px 14px;
+    cursor: pointer;
+  }
+#stageWrap .table-card.full { opacity: 0.5; cursor: default; }
+#stageWrap .table-card-head {
+    display: flex; justify-content: space-between; align-items: center;
+  }
+#stageWrap .table-no { font-size: 16px; font-weight: 800; color: var(--gold); }
+#stageWrap .table-status { font-size: 12px; color: var(--muted); }
+#stageWrap .table-status.open { color: #7FDB9E; }
+#stageWrap .occupant-row {
+    display: flex; justify-content: space-between;
+    font-size: 12px; color: var(--muted);
+    margin-top: 6px; padding-top: 6px;
+    border-top: 1px dashed rgba(255,255,255,0.1);
+  }
+#stageWrap .seat-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 10px; padding: 6px 18px 24px;
+  }
+#stageWrap .seat-btn {
+    padding: 20px 0; border-radius: 12px;
+    background: var(--felt-light); border: 1.5px solid var(--gold-line);
+    color: var(--cream); font-size: 15px; font-weight: 700;
+    cursor: pointer;
+  }
+#stageWrap .seat-btn.taken { opacity: 0.4; cursor: default; border-color: rgba(255,255,255,0.1); }
+#stageWrap .seat-btn .sub { display:block; font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 4px; }
+
+#stageWrap .field { padding: 0 18px 12px; }
+#stageWrap .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+#stageWrap .field input {
+    width: 100%; padding: 11px 12px; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(0,0,0,0.2); color: var(--cream); font-size: 15px;
+  }
+#stageWrap .field input::placeholder { color: #5E7368; }
+
+#stageWrap .toast {
+    position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.85); color: var(--cream);
+    padding: 10px 18px; border-radius: 20px; font-size: 13px;
+    max-width: 320px; text-align: center;
+    opacity: 0; pointer-events: none; transition: opacity 0.25s;
+    z-index: 50;
+  }
+#stageWrap .toast.show { opacity: 1; }
+
+#stageWrap .confirm-card {
+    margin: 10px 18px; background: rgba(0,0,0,0.18);
+    border-radius: 12px; padding: 14px;
+  }
+#stageWrap .confirm-row { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; color: var(--muted); }
+#stageWrap .confirm-row b { color: var(--cream); font-weight: 600; }
+
+#stageWrap .footer-space { height: 20px; }
+
+
+/* ===== 모드 전환 ===== */
+#stageWrap { display: none; margin: 40px auto; }
+body.customer-mode #viewport,
+body.customer-mode #overlay,
+body.customer-mode #toast,
+body.customer-mode #onScreenKeyboard { display: none !important; }
+body.customer-mode #stageWrap { display: block !important; }
+</style>
+</head>
+<body>
+
+<div id="viewport"><div id="stage"></div></div>
+<div class="overlay" id="overlay"><div class="modal" id="modalBody"></div></div>
+<div class="toast" id="toast"></div>
+<div id="onScreenKeyboard"></div>
+
+
+
+<div id="stageWrap"><div id="screen"></div><div class="toast" id="cbToast"></div></div>
+
+
+<script>
+// 공개되어도 되는 식별 정보입니다. 데이터 보호는 접근 규칙(firestore.rules)과 로그인이 합니다.
+window.KKANBUKING_FIREBASE = {
+  apiKey: "AIzaSyA54Gl_bbM0CNBv7spJRTfWSQ9F1y6oUVM",
+  authDomain: "kkanbuking.firebaseapp.com",
+  projectId: "kkanbuking",
+  storageBucket: "kkanbuking.firebasestorage.app",
+  messagingSenderId: "453011260428",
+  appId: "1:453011260428:web:2eb762090a7694165f5a29"
+};
+
+
+/* ===== 공용 저장소 어댑터 =====
+   window.KKANBUKING_FIREBASE 설정이 있으면 Firebase(Firestore)로, 없으면 기존 artifact db로 연결한다.
+   두 저장소는 collection/doc/get/set/update/delete/where/limit/onSnapshot 모양이 같아 나머지 코드는 그대로 쓴다. */
+const FB_SDK_BASE='https://www.gstatic.com/firebasejs/10.12.2/';
+function _loadScriptOnce(src){
+  return new Promise((res,rej)=>{
+    if(document.querySelector('script[data-fbsdk="'+src+'"]')) return res();
+    const sc=document.createElement('script'); sc.src=src; sc.async=true; sc.dataset.fbsdk=src;
+    sc.onload=()=>res(); sc.onerror=()=>rej(new Error('sdk load failed: '+src));
+    document.head.appendChild(sc);
+  });
+}
+async function openSharedDb(){
+  const cfg = (typeof window!=='undefined') ? window.KKANBUKING_FIREBASE : null;
+  if(cfg && cfg.projectId){
+    try{
+      const withTo=(pr,ms)=>Promise.race([pr,new Promise((_,r)=>setTimeout(()=>r(new Error('firebase timeout')),ms))]);
+      if(!window.firebase){
+        await withTo(_loadScriptOnce(FB_SDK_BASE+'firebase-app-compat.js'),8000);
+        await withTo(_loadScriptOnce(FB_SDK_BASE+'firebase-firestore-compat.js'),8000);
+      }
+      const app = window.firebase.apps && window.firebase.apps.length ? window.firebase.app() : window.firebase.initializeApp(cfg);
+      const fs = window.firebase.firestore(app);
+      try{ await fs.enablePersistence({synchronizeTabs:true}); }catch(e){} // 인터넷이 끊겨도 기록이 쌓였다가 복구 후 동기화
+      window.__dbKind='firebase';
+      return fs;
+    }catch(e){
+      // Firebase 연결에 실패하면 기존 저장소로 되돌아가 앱이 멈추지 않게 한다
+      window.__dbKind='artifact(fallback)';
+    }
+  }
+  if(!window.__dbKind) window.__dbKind='artifact';
+  return await claude.use('db');
+}
+function initStaffApp(){}
+function initCustomerApp(){
+
+// ---------- 데모용 샘플 데이터 (실제 매장 시스템과는 독립적인 프로토타입) ----------
+const branches = [
+  {
+    name: '매탄점',
+    notice: '이번 주 평일 오후 2~5시는 회원 20% 할인 시간대입니다.\n음료는 카운터에서 별도 주문해주세요.',
+    tables: [
+      { no:1, gameType:'4구', occupants:[{nick:'민준',score:180,endEst:'21:30'},{nick:'서연',score:150,endEst:'21:30'},null,null] },
+      { no:2, gameType:'4구', occupants:[null,null,null,null] },
+      { no:3, gameType:'3구', occupants:[{nick:'지훈',score:15,endEst:'22:00'},{nick:'하은',score:15,endEst:'22:00'},{nick:'도윤',score:15,endEst:'22:00'},{nick:'수아',score:15,endEst:'22:00'}] },
+      { no:4, gameType:'4구', occupants:[null,null,null,null] },
+      { no:5, gameType:'3구', occupants:[{nick:'예준',score:20,endEst:'20:45'},null,null,null] },
+      { no:6, gameType:'3구', tableSize:'대대', playerCount:6, occupants:[null,null,null,null,null,null] },
+    ]
+  },
+  {
+    name: '영통점',
+    notice: '신규 회원가입 시 1시간 무료 이용권을 드립니다.',
+    tables: [
+      { no:1, gameType:'4구', occupants:[null,null,null,null] },
+      { no:2, gameType:'4구', occupants:[{nick:'주원',score:200,endEst:'21:00'},{nick:'다은',score:180,endEst:'21:00'},null,null] },
+      { no:3, gameType:'3구', occupants:[null,null,null,null] },
+      { no:4, gameType:'4구', occupants:[{nick:'시우',score:160,endEst:'20:30'},null,null,null] },
+    ]
+  }
+];
+
+// ---------- 회원 샘플 데이터 (데모용) ----------
+let claudeDb = null;
+let dbReady = false;
+async function initDb(){
+  try {
+    const dbPromise = openSharedDb();
+    const timeoutPromise = new Promise((_, reject)=>setTimeout(()=>reject(new Error('db timeout')), 15000));
+    claudeDb = await Promise.race([dbPromise, timeoutPromise]);
+    dbReady = !!claudeDb;
+  } catch(e){ dbReady = false; }
+  if(!dbReady){ toast('공용 저장소 연결 실패 — 이 화면 안에서만 임시로 저장됩니다.'); return; }
+  if(window.__dbKind==='firebase') return; // 실제 Firebase에는 데모 회원을 넣지 않는다
+  // 예전 테스트 중 남아있을 수 있는 손상된 데이터를 덮어써서 데모 계정이 항상 정상 동작하도록 보정
+  try {
+    await claudeDb.doc('members/01012345678').set(sampleMembers['01012345678']);
+    await claudeDb.doc('members/01099998888').set(sampleMembers['01099998888']);
+  } catch(e){}
+}
+let memberUnsub = null;
+function subscribeMember(phone){
+  if(memberUnsub){ memberUnsub(); memberUnsub = null; }
+  if(!dbReady || !phone) return;
+  memberUnsub = claudeDb.doc('members/'+phone).onSnapshot(snap=>{
+    if(!snap || !snap.exists) return;
+    const data = snap.data();
+    state.currentMember = data;
+    sampleMembers[phone] = data;
+    if(state.screen==='memberInfo' && !state.memberEditMode) render();
+  }, ()=>{ /* 구독 실패 시 조용히 무시, 수동조회로 대체됨 */ });
+}
+function unsubscribeMember(){
+  if(memberUnsub){ memberUnsub(); memberUnsub = null; }
+}
+async function loadMember(phone){
+  if(dbReady){
+    try {
+      const doc = await claudeDb.doc('members/'+phone).get();
+      if(doc && doc.exists) return doc.data();
+    } catch(e){ /* 조회 실패 시 로컬 폴백 */ }
+  }
+  return sampleMembers[phone] || null;
+}
+async function saveMember(member){
+  sampleMembers[member.phone] = member; // 로컬 폴백/캐시
+  if(dbReady){
+    try { await claudeDb.doc('members/'+member.phone).set(member); }
+    catch(e){ toast('공용 저장소 저장 실패 — 이 화면에만 임시 저장됩니다.'); }
+  }
+}
+async function deleteMemberDoc(phone){
+  delete sampleMembers[phone];
+  if(dbReady){
+    try { await claudeDb.doc('members/'+phone).delete(); } catch(e){}
+  }
+}
+
+// ---- 공용 부킹 상태(스태프 앱과 실시간 공유) ----
+function safeIdPart(str){
+  return Array.from(String(str)).map(c=>c.charCodeAt(0).toString(36)).join('-');
+}
+function bookingDocId(branchName, tableNo, seatIdx){ return safeIdPart(branchName)+'_'+tableNo+'_'+seatIdx; }
+function withTimeout(promise, ms){
+  return Promise.race([
+    promise,
+    new Promise((_, reject)=>setTimeout(()=>reject(new Error('db call timeout')), ms))
+  ]);
+}
+async function findActiveBookingByPhone(phone){
+  if(!dbReady) return null;
+  try {
+    const snap = await withTimeout(claudeDb.collection('bookings').where('phone','==',phone).get(), 5000);
+    const found = snap.docs.map(d=>d.data()).find(b=>b.status==='pending' || b.status==='confirmed');
+    if(found) return found;
+  } catch(e){ dbReady = false; /* db가 불안정하면 이후 호출은 로컬로만 동작 */ }
+  return null;
+}
+async function createBooking(branch, table, seatIdx, member){
+  const id = bookingDocId(branch.name, table.no, seatIdx);
+  const data = { id, branch: branch.name, tableNo: table.no, seatIdx, phone: member.phone, nick: member.nick, status:'pending', bookingStartTime: Date.now() };
+  if(dbReady){
+    try { await withTimeout(claudeDb.doc('bookings/'+id).set(data), 5000); } catch(e){}
+  }
+  return data;
+}
+async function endBooking(branch, table, seatIdx){
+  const id = bookingDocId(branch.name, table.no, seatIdx);
+  if(dbReady){
+    try { await withTimeout(claudeDb.doc('bookings/'+id).delete(), 5000); } catch(e){}
+  }
+}
+let bookingUnsub = null;
+function subscribeBooking(branch, table, seatIdx, onChange){
+  if(bookingUnsub){ bookingUnsub(); bookingUnsub = null; }
+  if(!dbReady) return;
+  const id = bookingDocId(branch.name, table.no, seatIdx);
+  bookingUnsub = claudeDb.doc('bookings/'+id).onSnapshot(snap=>{
+    if(!snap || !snap.exists){ onChange(null); return; }
+    onChange(snap.data());
+  }, ()=>{});
+}
+function unsubscribeBooking(){ if(bookingUnsub){ bookingUnsub(); bookingUnsub=null; } }
+const sampleMembers = {
+  '01012345678': { name:'홍길동', nick:'길동', phone:'01012345678', password:'1234', score4:180, score3:150, pointsByBranch:{'매탄점':15000,'영통점':3000} },
+  '01099998888': { name:'김민지', nick:'민지', phone:'01099998888', password:'1234', score4:120, score3:100, pointsByBranch:{'매탄점':8000} },
+};
+const GGANBUKING_SLOTS = [
+  { key:'dawn',      label:'새벽', range:'01시~07시', startHour:1,  endHour:7 },
+  { key:'morning',   label:'오전', range:'07시~13시', startHour:7,  endHour:13 },
+  { key:'afternoon', label:'오후', range:'13시~19시', startHour:13, endHour:19 },
+  { key:'evening',   label:'저녁', range:'19시~01시', startHour:19, endHour:25 }, // 다음날 01시까지(날짜는 시작일 기준)
+];
+branches.forEach(b=>{
+  b.ggankbukingEnabled = true; // 지점정보에서 사용여부 선택 가능 (데모 기본값: 사용)
+  b.ggankbukingMinScore = 100; // 깐부킹 신청 자격 최소 4구 당구점수 (지점정보에서 설정)
+  b.ggankbukingSchedule = {}; // key: "YYYY-MM-DD_slotKey" -> { phone, nick }
+});
+function dateKey(d){ return d.toISOString().slice(0,10); }
+function next7Days(){
+  const days=[];
+  const today=new Date();
+  for(let i=0;i<7;i++){
+    const d=new Date(today); d.setDate(today.getDate()+i);
+    days.push(d);
+  }
+  return days;
+}
+const WEEKDAY_KO = ['일','월','화','수','목','금','토'];
+function currentSlotKey(){
+  const h = new Date().getHours();
+  if(h<1) return 'evening'; // 00시대는 전날 19시~01시 저녁 슬롯
+  if(h<7) return 'dawn';
+  if(h<13) return 'morning';
+  if(h<19) return 'afternoon';
+  return 'evening';
+}
+function isOnGgankbukingDuty(b, member){
+  if(!b.ggankbukingEnabled || !member) return false;
+  const nowD = new Date(); if(nowD.getHours()<1) nowD.setDate(nowD.getDate()-1);
+  const key = dateKey(nowD)+'_'+currentSlotKey();
+  const slot = b.ggankbukingSchedule[key];
+  return !!(slot && slot.phone===member.phone);
+}
+
+const CURRENT_BRANCH_INDEX = 0; // 이 기기/화면이 속한 현재 지점 (고정)
+const CURRENT_TABLE_INDEX = 0; // 이 기기가 놓여있는 현재 당구대 (고정)
+let state = { screen:'board', branch: branches[CURRENT_BRANCH_INDEX], table:null, seat:null, userType:null, memberPhone:null, currentMember:null, memberEditMode:false, enteredSeatRef:null, guestPlanKey:null };
+const screenEl = document.getElementById('screen');
+const toastEl = document.getElementById('cbToast');
+
+function toast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>toastEl.classList.remove('show'), 1800);
+}
+
+function go(screen){ state.screen = screen; render(); }
+
+function header(title, onBack){
+  return `<div class="top-bar">
+    ${onBack ? `<div class="back-btn" id="backBtn">‹</div>` : `<div style="width:32px;"></div>`}
+    <div style="flex:1;text-align:center;font-size:15px;color:var(--muted);margin-right:32px;">${title||''}</div>
+  </div>`;
+}
+
+function render(){
+  let html = '';
+  if(state.screen==='board') html = renderBoard();
+  else if(state.screen==='otherBranches') html = renderOtherBranches();
+  else if(state.screen==='memberPhone') html = renderMemberPhone();
+  else if(state.screen==='findPassword') html = renderFindPassword();
+  else if(state.screen==='memberInfo') html = renderMemberInfo();
+  else if(state.screen==='pwCheck') html = renderPwCheck();
+  else if(state.screen==='fullSignup') html = renderFullSignup();
+  else if(state.screen==='tables') html = renderTables();
+  else if(state.screen==='ggankbuking') html = renderGgankbuking();
+  else if(state.screen==='seats') html = renderSeats();
+  else if(state.screen==='bookingWait') html = renderBookingWait();
+  else if(state.screen==='auth') html = renderAuth();
+  else if(state.screen==='done') html = renderDone();
+  else if(state.screen==='checkout') html = renderCheckout();
+  screenEl.innerHTML = html;
+
+  const waitHome = document.getElementById('waitHome');
+  if(waitHome) waitHome.onclick = ()=>go('board');
+  const bookingCancelBtn = document.getElementById('bookingCancelBtn');
+  if(bookingCancelBtn) bookingCancelBtn.onclick = cancelMyBooking;
+  const backBtn = document.getElementById('backBtn');
+  if(backBtn) backBtn.onclick = handleBack;
+  wireScreenEvents();
+}
+
+function handleBack(){
+  if(state.screen==='otherBranches') go('board');
+  else if(state.screen==='memberPhone') go('board');
+  else if(state.screen==='findPassword'){ pendingSmsCode=null; go('memberPhone'); }
+  else if(state.screen==='memberInfo'){ go('board'); }
+  else if(state.screen==='pwCheck') go('memberInfo');
+  else if(state.screen==='fullSignup') go(state.userType==='member' ? 'memberPhone' : 'board');
+  else if(state.screen==='tables') go(state.userType==='member' ? 'memberInfo' : 'board');
+  else if(state.screen==='ggankbuking') go('tables');
+  else if(state.screen==='seats') go('tables');
+  else if(state.screen==='bookingWait'){
+    if(state.table && state.seat!=null){
+      state.table.occupants[state.seat] = null;
+      endBooking(state.branch, state.table, state.seat);
+    }
+    unsubscribeBooking();
+    go('seats');
+  }
+  else if(state.screen==='auth') go('seats');
+  else if(state.screen==='checkout') go('done');
+  else go('board');
+}
+
+function renderOtherBranches(){
+  const others = branches.filter((b,i)=>i!==CURRENT_BRANCH_INDEX);
+  return `
+    ${header('다른 지점 보기', true)}
+    <div class="section-title">지점을 검색하고, 미리 가입해두면 어디서든 바로 이용하실 수 있어요.</div>
+    <div class="field" style="margin-top:4px;">
+      <input id="branchSearch" placeholder="지점명으로 검색">
+    </div>
+    <div class="table-list" id="otherBranchList">
+      ${others.map((b,i)=>`
+        <div class="table-card" data-otherbranch="${branches.indexOf(b)}">
+          <div class="table-card-head">
+            <span class="table-no">${b.name}</span>
+            <span class="table-status open">가입/보기 ›</span>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderBoard(){
+  const b = state.branch;
+  const isOther = state.isOtherBranchPreview;
+  return `
+    ${isOther ? header(b.name+' · 미리보기', true) : ''}
+    <div class="logo-mark">👑</div>
+    <div class="logo-balls">🟡🔴🔴⚪</div>
+    <div class="brand-name">깐부킹당구장</div>
+    <div class="notice-box">
+      <div class="notice-label">회원전달사항</div>
+      <div class="notice-text">${b.notice || '등록된 전달사항이 없습니다.'}</div>
+    </div>
+    ${(state.currentMember && activeStay()) ? renderStayCard() : ''}
+    ${state.currentMember ? `<div style="text-align:center;color:var(--gold);font-size:13px;margin-bottom:6px;">${state.currentMember.nick}님 로그인 중 · <span id="goLogout" style="text-decoration:underline;cursor:pointer;">로그아웃</span></div>` : ''}
+    <div class="section-title" style="text-align:center;">이용 방법을 선택해주세요</div>
+    <div class="circle-btn-row">
+      <div class="circle-btn-wrap" id="goMember">
+        <div class="circle-btn member">회원</div>
+        <div class="circle-btn-label">이미 가입하셨나요?</div>
+      </div>
+      <div class="circle-btn-wrap" id="goGuest">
+        <div class="circle-btn guest">비회원</div>
+        <div class="circle-btn-label">${isOther?'이 지점 가입하기':'처음 오셨나요?'}</div>
+      </div>
+    </div>
+    <div class="notice-box" style="background:transparent;border-style:dashed;margin-top:22px;">
+      <div class="notice-label" style="color:var(--muted);">${isOther?'미리보기 중인 지점':'현재 지점'}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
+        <span style="font-size:16px;font-weight:700;color:var(--cream);">${b.name}</span>
+        ${isOther ? `<span style="font-size:12px;color:var(--gold);" id="backToCurrent">현재 지점으로 ›</span>` : `<span style="font-size:12px;color:var(--gold);" id="goOtherBranches">다른 지점 보기 ›</span>`}
+      </div>
+    </div>
+    <div class="footer-space"></div>
+    <div class="brand-tagline">깐부킹은 당구로 행복과 건강을 만듭니다, 2026</div>
+  `;
+}
+
+function renderMemberPhone(){
+  return `
+    ${header(state.branch.name+' · 회원 로그인', true)}
+    
+    <div class="section-title">가입하신 휴대폰 번호와 비밀번호를 입력해주세요</div>
+    <div class="field">
+      <label>휴대폰 번호</label>
+      <input id="memberPhoneInput" placeholder="010-0000-0000" inputmode="numeric" maxlength="13" value="010-">
+    </div>
+    <div class="field">
+      <label>비밀번호</label>
+      <input id="memberPwInput" type="password" inputmode="numeric" placeholder="비밀번호">
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-gold" id="memberPhoneSubmit">로그인</button>
+    </div>
+    <div class="btn-row" style="margin-top:8px;">
+      <button class="btn btn-outline" id="memberFindPwBtn">비밀번호 찾기</button>
+    </div>
+    <p id="memberLoginMsg" style="color:var(--danger);font-size:13px;padding:0 18px;margin-top:10px;"></p>
+    <div class="footer-space"></div>
+  `;
+}
+
+function renderFindPassword(){
+  const codeSent = !!pendingSmsCode;
+  return `
+    ${header(state.branch.name+' · 비밀번호 찾기', true)}
+    <div class="section-title">가입하신 휴대폰 번호를 입력해주세요</div>
+    <div class="field">
+      <label>휴대폰 번호</label>
+      <input id="fpPhone" placeholder="010-0000-0000" inputmode="numeric" maxlength="13" value="${state.memberPhone?formatPhoneDisplay(state.memberPhone):'010-'}">
+    </div>
+    ${!codeSent ? `
+    <div class="btn-row"><button class="btn btn-outline" id="fpSendBtn">인증번호 문자발송</button></div>
+    ` : `
+    <div class="notice-box" style="border-color:var(--gold);"><div class="notice-text">🔐 (데모) 인증번호: <b style="color:var(--gold);">${pendingSmsCode}</b></div></div>
+    <div class="field"><label>인증번호</label><input id="fpCode" maxlength="6" inputmode="numeric"></div>
+    <div class="field"><label>새 비밀번호 (4자리 이상)</label><input id="fpNewPw" type="password" inputmode="numeric" placeholder="4자리 이상"></div>
+    <div class="btn-row"><button class="btn btn-gold" id="fpResetBtn">비밀번호 재설정</button></div>
+    `}
+    <p id="fpMsg" style="color:var(--danger);font-size:13px;padding:0 18px;margin-top:10px;"></p>
+    <div class="footer-space"></div>
+  `;
+}
+
+// ---- 회원(신규)/비회원 공용 정식가입 화면 (스태프 앱과 동일 방식: 비밀번호+SMS인증, 4구/3구는 비우면 기본값) ----
+let pendingSmsCode = null;
+function renderFullSignup(){
+  const codeSent = !!pendingSmsCode;
+  return `
+    ${header(state.branch.name+' · '+(state.userType==='member'?'회원가입':'비회원 가입'), true)}
+    <div class="section-title">이름·별명·전화번호·비밀번호는 필수입니다. (4구/3구 점수는 비우면 기본값 4구50점/3구5점 적용)</div>
+    <div class="field"><label>이름 *</label><input id="fsName" placeholder="이름"></div>
+    <div class="field"><label>별명 *</label><input id="fsNick" placeholder="게임판에 표시될 별명"></div>
+    <div class="field"><label>휴대폰 번호 *</label><input id="fsPhone" placeholder="010-0000-0000" inputmode="numeric" maxlength="13" value="${state.memberPhone?formatPhoneDisplay(state.memberPhone):'010-'}"></div>
+    <div class="field"><label>비밀번호 (4자리 이상) *</label><input id="fsPw" type="password" placeholder="4자리 이상" inputmode="numeric"></div>
+    <div class="field"><label>4구점수</label><input id="fsScore4" placeholder="비우면 기본 50점" inputmode="numeric"></div>
+    <div class="field"><label>3구점수</label><input id="fsScore3" placeholder="비우면 기본 5점" inputmode="numeric"></div>
+    ${!codeSent ? `
+    <div class="btn-row"><button class="btn btn-gold" id="fsSendBtn">인증번호 문자발송</button></div>
+    ` : `
+    <div class="notice-box" style="border-color:var(--gold);"><div class="notice-text">🔐 (데모) 인증번호: <b style="color:var(--gold);">${pendingSmsCode}</b></div></div>
+    <div class="field"><label>인증번호 입력</label><input id="fsCode" maxlength="6" inputmode="numeric"></div>
+    <div class="btn-row"><button class="btn btn-gold" id="fsConfirmBtn">가입 완료</button></div>
+    `}
+    <div class="footer-space"></div>
+  `;
+}
+function formatPhoneDisplay(d){
+  if(d.length<=3) return d;
+  if(d.length<=7) return d.slice(0,3)+'-'+d.slice(3);
+  return d.slice(0,3)+'-'+d.slice(3,7)+'-'+d.slice(7,11);
+}
+
+function renderPwCheck(){
+  return `
+    ${header('비밀번호 확인', true)}
+    <div class="section-title">회원정보를 수정하려면 비밀번호를 다시 입력해주세요</div>
+    <div class="field"><label>비밀번호</label><input id="pcPw" type="password" placeholder="비밀번호"></div>
+    <div class="btn-row"><button class="btn btn-gold" id="pcOk">확인</button></div>
+    <p id="pcMsg" style="color:var(--danger);text-align:center;font-size:13px;"></p>
+    <div class="footer-space"></div>`;
+}
+function renderMemberInfo(){
+  const m = state.currentMember;
+  const edit = state.memberEditMode;
+  return `
+    ${header(state.branch.name+' · 회원정보', true)}
+    <div class="confirm-card" style="margin-top:8px;">
+      ${edit ? `
+        <div class="field" style="padding:0 0 10px;"><label>이름</label><input id="miName" value="${m.name||''}"></div>
+        <div class="field" style="padding:0 0 10px;"><label>별명</label><input id="miNick" value="${m.nick||''}"></div>
+        <div class="field" style="padding:0 0 10px;"><label>핸드폰번호</label><input id="miPhone" value="${m.phone?formatPhoneDisplay(m.phone):'010-'}" inputmode="numeric"></div>
+        <div class="field" style="padding:0 0 10px;"><label>비밀번호 (4자리 이상, 변경 시에만 입력)</label><input id="miPw" type="password" placeholder="변경하려면 입력" inputmode="numeric"></div>
+        <div class="field" style="padding:0 0 10px;"><label>4구점수 (비우면 50점)</label><input id="miScore4" value="${m.score4}" inputmode="numeric"></div>
+        <div class="field" style="padding:0 0 0;"><label>3구점수 (비우면 5점)</label><input id="miScore3" value="${m.score3}" inputmode="numeric"></div>
+      ` : `
+        <div class="confirm-row"><span>이름</span><b>${m.name||'-'}</b></div>
+        <div class="confirm-row"><span>별명</span><b>${m.nick}</b></div>
+        <div class="confirm-row"><span>핸드폰번호</span><b>${m.phone}</b></div>
+        <div class="confirm-row"><span>4구점수</span><b>${m.score4}</b></div>
+        <div class="confirm-row"><span>3구점수</span><b>${m.score3}</b></div>
+      `}
+    </div>
+    <div class="btn-row" style="margin-top:4px;">
+      ${edit
+        ? `<button class="btn btn-outline" id="miCancel">취소</button><button class="btn btn-gold" id="miSave">저장</button>`
+        : `<button class="btn btn-outline" id="miEdit">회원정보 수정</button><button class="btn btn-outline" id="miLogout">로그아웃</button>`
+      }
+    </div>
+    ${!edit ? `
+    <div class="section-title" style="margin-top:14px;">계속 진행하시겠습니까?</div>
+    <div class="btn-row">
+      <button class="btn btn-gold" id="miNext">당구대 현황 보기</button>
+    </div>
+    <div class="section-title" style="margin-top:18px;">가입지점</div>
+    <div class="table-list">
+      ${Object.keys(m.pointsByBranch||{}).length===0
+        ? `<p style="color:var(--muted);text-align:center;font-size:13px;">가입된 지점이 없습니다.</p>`
+        : Object.entries(m.pointsByBranch).map(([bname,pts])=>`
+          <div class="table-card" style="cursor:default;display:flex;justify-content:space-between;align-items:center;">
+            <span class="table-no" style="font-size:14px;">${bname}</span>
+            <span style="color:var(--gold);font-weight:700;">${pts.toLocaleString()}P</span>
+          </div>`).join('')
+      }
+    </div>` : ''}
+    <div class="footer-space"></div>
+  `;
+}
+function capOf(t){ const n=t.playerCount || t.occupants.length || 4; return n===5?6:n; }
+function padOcc(t){ while(t.occupants.length<capOf(t)) t.occupants.push(null); }
+function renderTables(){
+  const b = state.branch;
+  return `
+    ${header(b.name+' · 당구대 현황', true)}
+    <div class="table-list">
+      ${b.tables.map((t,i)=>{
+        padOcc(t);
+        const n = t.occupants.filter(Boolean).length;
+        const full = n>=capOf(t);
+        return `
+        <div class="table-card ${full?'full':''}" data-table="${i}">
+          <div class="table-card-head">
+            <span class="table-no">${t.no}번 대 · ${t.tableSize||'중대'} ${t.gameType||'4구'}</span>
+            <span class="table-status ${full?'':'open'}">${(()=>{const bk=t.occupants.filter(o=>o&&o.pendingBooking).length;return (n-bk>0?'이용중 '+(n-bk)+'명 · ':'')+(bk>0?'부킹중 '+bk+'명 · ':'')+(full?'가득참':'입장 가능');})()}</span>
+          </div>
+          ${t.occupants.map(o=>o?(o.pendingBooking?`<div class="occupant-row" style="color:var(--gold);"><span>🎱 부킹중</span><span></span></div>`:`<div class="occupant-row"><span>${o.nick}</span><span>당구점수 ${o.score!=null?o.score:'-'} · 예상종료 ${o.endEst||'-'}</span></div>`):'').join('')}
+        </div>`;
+      }).join('')}
+    </div>
+    ${(state.userType==='member' && b.ggankbukingEnabled) ? `
+    <div class="section-title" style="margin-top:4px;">회원 매칭 도우미</div>
+    <div class="notice-box" style="cursor:pointer;" id="goGgankbuking">
+      <div class="notice-label" style="color:var(--gold);">깐부킹 신청 ›</div>
+      <div class="notice-text" style="font-size:12px;">시간대별 매칭 담당(깐부킹)을 맡으면 그 시간 무료 이용</div>
+    </div>` : ''}
+    <div class="footer-space"></div>
+  `;
+}
+
+function renderGgankbuking(){
+  const b = state.branch;
+  const m = state.currentMember;
+  const days = next7Days();
+  const myClaims = [];
+  Object.entries(b.ggankbukingSchedule).forEach(([key,val])=>{
+    if(val.phone===m.phone) myClaims.push(key);
+  });
+  const myClaimedDates = new Set(myClaims.map(k=>k.slice(0,10)));
+  const eligible = m.score4 >= (b.ggankbukingMinScore||0);
+  if(!eligible){
+    return `
+      ${header(b.name+' · 깐부킹 신청', true)}
+      <div class="notice-box" style="margin-top:14px;border-color:var(--danger);">
+        <div class="notice-label" style="color:var(--danger);">신청 자격 미달</div>
+        <div class="notice-text">깐부킹 신청은 4구 당구점수 ${b.ggankbukingMinScore}점 이상부터 가능합니다.<br>현재 회원님의 4구 당구점수는 ${m.score4}점입니다.</div>
+      </div>
+      <div class="footer-space"></div>
+    `;
+  }
+  return `
+    ${header(b.name+' · 깐부킹 신청', true)}
+    <div class="section-title">깐부킹은 오전·오후·저녁·새벽 6시간씩 매칭을 도와주는 회원 담당자입니다. 맡은 시간대는 무료로 이용하실 수 있어요. (1일 1개 시간대만 신청 가능)</div>
+    <div class="table-list">
+      ${days.map((d,dIdx)=>{
+        const key = dateKey(d);
+        const label = `${d.getMonth()+1}/${d.getDate()}(${WEEKDAY_KO[d.getDay()]})`;
+        const dayAlreadyClaimed = myClaimedDates.has(key);
+        const isToday = dIdx===0;
+        const nowHour = new Date().getHours();
+        return `
+        <div class="table-card" style="cursor:default;">
+          <div class="table-card-head"><span class="table-no" style="font-size:14px;">${label}</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
+            ${GGANBUKING_SLOTS.map(s=>{
+              const slotKey = key+'_'+s.key;
+              const taken = b.ggankbukingSchedule[slotKey];
+              const isMine = taken && taken.phone===m.phone;
+              const isPast = isToday && nowHour >= s.endHour;
+              let label2, style;
+              if(isMine){ label2='내가 담당'; style='background:var(--gold);color:#1C2B22;'; }
+              else if(isPast){ label2='신청불가(지난시간)'; style='background:rgba(255,255,255,0.02);color:#5E7368;'; }
+              else if(taken){ label2=`마감 - ${taken.nick}(${taken.score4}점)`; style='background:rgba(255,255,255,0.05);color:var(--muted);'; }
+              else if(dayAlreadyClaimed){ label2='이 날 이미 신청함'; style='background:rgba(255,255,255,0.03);color:var(--muted);'; }
+              else { label2='신청 가능'; style='background:var(--felt);color:var(--cream);border:1px solid var(--gold-line);'; }
+              const disabled = isPast || (taken && !isMine) || (dayAlreadyClaimed && !isMine);
+              return `<button class="seat-btn" data-slot="${slotKey}" style="padding:10px 0;font-size:12px;${style}" ${disabled?'disabled':''}>
+                ${s.label}<span class="sub" style="font-size:10px;">${s.range} · ${label2}</span>
+              </button>`;
+            }).join('')}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+    <div class="section-title" style="margin-top:6px;">깐부킹취소</div>
+    <div class="table-list">
+      ${myClaims.length===0 ? `<p style="color:var(--muted);text-align:center;font-size:13px;">신청한 깐부킹이 없습니다.</p>` :
+        myClaims.map(key=>{
+          const [dk, slotKey] = [key.slice(0,10), key.slice(11)];
+          const slot = GGANBUKING_SLOTS.find(s=>s.key===slotKey);
+          return `<div class="table-card" style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:13px;">${dk} · ${slot.label}(${slot.range})</span>
+            <button class="btn btn-danger" data-cancelslot="${key}" style="width:auto;padding:8px 14px;font-size:12px;">취소</button>
+          </div>`;
+        }).join('')
+      }
+    </div>
+    <div class="footer-space"></div>
+  `;
+}
+
+function renderSeats(){
+  const t = state.table; padOcc(t);
+  return `
+    ${header(t.no+'번 대 · 좌석 선택', true)}
+    <div class="section-title">이용하실 좌석을 선택해주세요</div>
+    <div class="seat-grid">
+      ${t.occupants.map((o,i)=>`
+        <button class="seat-btn ${o?'taken':''}" data-seat="${i}" ${o?'disabled':''}>
+          ${i+1}번
+          <span class="sub">${o ? (o.pendingBooking?'부킹중':o.nick+' 이용중') : '비어있음'}</span>
+        </button>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderStayCard(){
+  const st = activeStay(); if(!st) return '';
+  const elapsedSec = Math.max(0, Math.floor((Date.now()-(state.bookingStartTime||Date.now()))/1000));
+  const remainSec = Math.max(0, 3600-elapsedSec);
+  const f=(n)=>`${String(Math.floor(n/3600)).padStart(2,'0')}:${String(Math.floor((n%3600)/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
+  const isB = st.kind==='booking';
+  return `
+    <div class="notice-box" id="stayCard" style="cursor:pointer;border-color:${isB?'var(--gold)':'#7FDB9E'};">
+      <div class="notice-label" style="color:${isB?'var(--gold)':'#7FDB9E'};font-size:17px;">${isB?'부킹중':'이용중'} · ${state.stayBranchName||state.branch.name} · ${state.table.no}번 당구대 · ${state.seat+1}번 자리</div>
+      <div class="confirm-row"><span>부킹시간</span><b>${f(elapsedSec)}</b></div>
+      <div class="confirm-row"><span>잔여시간</span><b>${f(remainSec)}</b></div>
+      <div class="btn-row" style="margin-top:8px;"><button class="btn btn-danger" id="stayEndBtn">${isB?'부킹취소':'부킹종료'}</button></div>
+    </div>`;
+}
+function renderBookingStatusBlock(statusLabel, statusColor){
+  const b = state.branch;
+  const t = state.table;
+  const elapsedMs = Date.now() - (state.bookingStartTime||Date.now());
+  const elapsedSec = Math.max(0, Math.floor(elapsedMs/1000));
+  const eh=String(Math.floor(elapsedSec/3600)).padStart(2,'0');
+  const em=String(Math.floor((elapsedSec%3600)/60)).padStart(2,'0');
+  const es=String(elapsedSec%60).padStart(2,'0');
+  const totalSec = 60*60; // 데모: 1시간 기준 잔여시간 계산
+  const remainSec = Math.max(0, totalSec - elapsedSec);
+  const rh=String(Math.floor(remainSec/3600)).padStart(2,'0');
+  const rm=String(Math.floor((remainSec%3600)/60)).padStart(2,'0');
+  const rs=String(remainSec%60).padStart(2,'0');
+  const m = state.currentMember;
+  let ggHas = false;
+  if(m){
+    const todayKey = dateKey(new Date());
+    ggHas = Object.entries(b.ggankbukingSchedule||{}).some(([k,v])=>v.phone===m.phone && k.slice(0,10)===todayKey);
+  }
+  return `
+    <div class="logo-mark" style="padding-top:16px;font-size:30px;">👑</div>
+    <div class="brand-name" style="font-size:20px;">깐부킹당구장</div>
+    <div class="branch-name" style="font-size:18px;font-weight:800;">${b.name} · ${t.no}번당구대 · ${state.seat+1}번</div>
+    <div class="notice-box" style="margin-top:14px;">
+      <div class="notice-label" style="color:${statusColor||'var(--gold)'};font-size:16px;">${statusLabel}</div>
+    </div>
+    <div class="confirm-card" style="margin-top:10px;">
+      <div class="confirm-row"><span>부킹시간</span><b>${eh}:${em}:${es}</b></div>
+      <div class="confirm-row"><span>잔여시간</span><b>${rh}:${rm}:${rs}</b></div>
+      <div class="confirm-row"><span>깐부킹신청유무</span><b style="color:${ggHas?'var(--gold)':'var(--muted)'};">${ggHas?'있음':'없음'}</b></div>
+    </div>
+  `;
+}
+function renderBookingWait(){
+  const t = state.table;
+  return `
+    ${header(t.no+'번 대 · '+(state.seat+1)+'번 자리', true)}
+    ${renderBookingStatusBlock('부킹중', 'var(--gold)')}
+    <p style="color:var(--muted);font-size:13px;text-align:center;padding:0 18px;margin-top:12px;">당구대 도착 후 "부킹중"을 누르세요</p>
+    <p style="color:var(--muted);font-size:12px;text-align:center;padding:0 18px;margin-top:6px;">직원이 당구대에서 본인확인을 완료하면 자동으로 "이용중"으로 전환됩니다.</p>
+    <p style="color:#F5C26B;font-size:12px;text-align:center;padding:0 18px;margin-top:6px;">부킹 후 30분 안에 도착 확인이 없으면 1시간 요금이 차감되고 자동 해지됩니다.</p>
+    <div class="btn-row" style="margin-top:14px;"><button class="btn btn-danger" id="bookingCancelBtn">부킹 취소</button></div>
+    <div class="btn-row" style="margin-top:10px;"><button class="btn btn-outline" id="waitHome">처음으로</button></div>
+    <div class="footer-space"></div>
+  `;
+}
+
+function renderAuth(){
+  return `
+    ${header(state.table.no+'번 대 · '+(state.seat+1)+'번 자리', true)}
+    <div class="section-title">비회원 가입 정보를 입력해주세요</div>
+    <div class="field">
+      <label>휴대폰 번호</label>
+      <input id="authPhone" placeholder="010-0000-0000" inputmode="numeric" maxlength="13" value="010-">
+    </div>
+    <div class="field">
+      <label>별명</label>
+      <input id="authNick" placeholder="게임판에 표시될 별명">
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-gold" id="authSubmit">가입하고 입장</button>
+    </div>
+    <div class="footer-space"></div>
+  `;
+}
+
+function renderDone(){
+  const t = state.table;
+  const occ = state.enteredSeatRef;
+  const isFree = occ && occ.ggankbukingFree;
+  return `
+    ${header('')}
+    ${renderBookingStatusBlock('이용중', '#7FDB9E')}
+    <div class="confirm-card" style="margin-top:8px;">
+      <div class="confirm-row"><span>구분</span><b>${state.userType==='member'?'회원':'비회원'}</b></div>
+    </div>
+    ${isFree ? `
+    <div class="notice-box" style="border-color:var(--gold);">
+      <div class="notice-label" style="color:var(--gold);">🎱 깐부킹 담당 시간</div>
+      <div class="notice-text">지금은 회원님이 신청하신 깐부킹 담당 시간대입니다. 이 시간대 이용요금은 무료입니다.</div>
+    </div>` : ''}
+    <div class="section-title" style="text-align:center;padding-top:6px;">직원이 곧 안내해드립니다</div>
+    ${state.userType==='member' ? `
+    <div class="btn-row" style="margin-top:10px;">
+      <button class="btn btn-danger" id="checkoutBtn">부킹종료</button>
+    </div>` : ''}
+    <div class="btn-row" style="margin-top:10px;">
+      <button class="btn btn-outline" id="doneRestart">처음으로</button>
+    </div>
+    <div class="footer-space"></div>
+  `;
+}
+
+function renderCheckout(){
+  const occ = state.enteredSeatRef;
+  const elapsedMs = Date.now() - (occ.enterTime||Date.now());
+  const elapsedMin = Math.max(1, Math.round(elapsedMs/60000));
+  const rate10min = 500; // 데모용 10분당 요율
+  const rawAmount = Math.ceil(elapsedMin/10)*rate10min;
+  const amount = occ.ggankbukingFree ? 0 : rawAmount;
+  return `
+    ${header('부킹종료 · 이용요금', true)}
+    <div class="confirm-card" style="margin-top:8px;">
+      <div class="confirm-row"><span>이용시간</span><b>약 ${elapsedMin}분</b></div>
+      <div class="confirm-row"><span>정상요금</span><b>${rawAmount.toLocaleString()}원</b></div>
+      ${occ.ggankbukingFree ? `<div class="confirm-row"><span>깐부킹 할인</span><b style="color:var(--gold);">-${rawAmount.toLocaleString()}원</b></div>` : ''}
+      <div class="confirm-row" style="border-top:1px dashed rgba(255,255,255,0.15);padding-top:10px;margin-top:4px;"><span>최종 결제금액</span><b style="color:var(--gold);font-size:16px;">${amount.toLocaleString()}원</b></div>
+    </div>
+    ${occ.ggankbukingFree ? `
+    <div class="notice-box" style="border-color:var(--gold);">
+      <div class="notice-text">🎱 깐부킹 담당 시간대 이용으로 요금이 0원 처리되었습니다. 수고해주셔서 감사합니다!</div>
+    </div>` : ''}
+    <div class="btn-row" style="margin-top:14px;">
+      <button class="btn btn-gold" id="checkoutConfirm">${amount<=0?'0원 · 부킹종료':'결제하고 부킹종료'}</button>
+    </div>
+    <div class="footer-space"></div>
+  `;
+}
+/* ===== 로그인 유지(세션): 무사용 30분 / 최대 2시간, 부킹·이용 중에는 유지 ===== */
+const SESS_KEY='kkb_session_v1', SESS_IDLE_MS=30*60000, SESS_MAX_MS=2*3600000;
+let sess = null;
+function sessStorageLoad(){
+  const tries=[
+    ()=>JSON.parse(localStorage.getItem(SESS_KEY)||'null'),
+    ()=>JSON.parse(sessionStorage.getItem(SESS_KEY)||'null'),
+    ()=>{ const n=window.name||''; return n.indexOf('KKB:')===0 ? JSON.parse(n.slice(4)) : null; },
+    ()=>{ const m=document.cookie.match(/(?:^|; )kkb_sess=([^;]*)/); return m ? JSON.parse(decodeURIComponent(m[1])) : null; }
+  ];
+  let best=null;
+  for(const f of tries){ try{ const v=f(); if(v && v.phone && (!best || (v.lastActive||0)>(best.lastActive||0))) best=v; }catch(e){} }
+  return best;
+}
+function sessPersist(){
+  const str = sess ? JSON.stringify(sess) : null;
+  try{ if(str) localStorage.setItem(SESS_KEY,str); else localStorage.removeItem(SESS_KEY); }catch(e){}
+  try{ if(str) sessionStorage.setItem(SESS_KEY,str); else sessionStorage.removeItem(SESS_KEY); }catch(e){}
+  try{ if(str) window.name='KKB:'+str; else if((window.name||'').indexOf('KKB:')===0) window.name=''; }catch(e){}
+  try{ document.cookie = str ? 'kkb_sess='+encodeURIComponent(str)+'; path=/; max-age=7200' : 'kkb_sess=; path=/; max-age=0'; }catch(e){}
+}
+function sessStart(phone){ if(sess && sess.phone===phone) return; sess = {phone, loginAt:Date.now(), lastActive:Date.now(), hasStay:false}; sessPersist(); }
+function focusStayBranch(){
+  if(state.stayBranchName && state.branch.name!==state.stayBranchName){ const br=branches.find(x=>x.name===state.stayBranchName); if(br) state.branch=br; }
+  state.isOtherBranchPreview=false;
+}
+function activeStay(){
+  const t=state.table, m=state.currentMember;
+  if(!t || state.seat==null || !m) return null;
+  const o=t.occupants[state.seat];
+  if(!o) return null;
+  if(o.pendingBooking) return {kind:'booking'};
+  if(state.enteredSeatRef && o===state.enteredSeatRef) return {kind:'using'};
+  return null;
+}
+function sessExpired(s){ if(!s) return true; if(s.hasStay) return false; const n=Date.now(); return (n-s.lastActive>SESS_IDLE_MS) || (n-s.loginAt>SESS_MAX_MS); }
+let _sessTouchAt=0;
+function sessTouch(){ if(!sess) return; const n=Date.now(); if(n-_sessTouchAt<3000) return; _sessTouchAt=n; sess.lastActive=n; sess.hasStay=!!activeStay(); sessPersist(); }
+function resetToBoard(keepLogin){
+  const keep = keepLogin ? {currentMember:state.currentMember, memberPhone:state.memberPhone, userType:state.userType} : {currentMember:null, memberPhone:null, userType:null};
+  state = Object.assign({ screen:'board', branch: branches[CURRENT_BRANCH_INDEX], table:null, seat:null, memberEditMode:false, isOtherBranchPreview:false, enteredSeatRef:null, guestPlanKey:null }, keep);
+}
+function doLogout(msg){
+  unsubscribeBooking(); unsubscribeMember(); pendingSmsCode=null;
+  sess=null; sessPersist();
+  resetToBoard(false); go('board');
+  if(msg) toast(msg);
+}
+let _prevStay=false;
+function sessTick(){
+  if(!state.currentMember || !sess) return;
+  const st = !!activeStay();
+  if(st){ sess.hasStay=true; sess.lastActive=Date.now(); }
+  else { if(_prevStay){ sess.lastActive=Date.now(); } sess.hasStay=false; }
+  if(st!==_prevStay){ _prevStay=st; sessPersist(); }
+  if(sessExpired(sess)) doLogout('장시간 사용이 없어 자동 로그아웃되었습니다.');
+}
+async function tryAutoLogin(){
+  const saved = sessStorageLoad();
+  if(!saved || !saved.phone) return false;
+  let m = null;
+  try{ m = await loadMember(saved.phone); }catch(e){}
+  if(!m) return false;
+  sess = saved;
+  state.currentMember = m; state.memberPhone = saved.phone; state.userType='member';
+  subscribeMember(saved.phone);
+  if(await restoreMyBooking(m)) { return true; }
+  if(sessExpired({...saved, hasStay:false})){ sess=null; sessPersist(); state.currentMember=null; state.memberPhone=null; state.userType=null; unsubscribeMember(); return false; }
+  return true;
+}
+['click','touchstart','keydown'].forEach(ev=>document.addEventListener(ev, ()=>{ try{ sessTouch(); }catch(e){} }, true));
+
+function startBookingWait(t){
+  state.stayBranchName = state.branch.name;
+  subscribeBooking(state.branch, t, state.seat, (data)=>{
+    if(data && data.status==='confirmed'){ finalizeBookingEntry(); }
+    else if(data && data.status==='cancelled'){
+      t.occupants[state.seat] = null;
+      unsubscribeBooking();
+      toast(data.reason==='points' ? '포인트가 소진되어 부킹이 해지되었습니다. 충전 후 다시 예약해 주세요.' : data.reason==='noshow' ? `30분 내 도착 확인이 없어 1시간 요금(${(data.fee||0).toLocaleString()}P)이 차감되고 부킹이 해지되었습니다.` : '부킹이 해지되었습니다.');
+      if(state.screen==='bookingWait') go('seats'); else render();
+    }
+  });
+  go('bookingWait');
+}
+function cancelMyBooking(toBoard){
+  if(state.table && state.seat!=null){
+    state.table.occupants[state.seat] = null;
+    endBooking(state.branch, state.table, state.seat);
+  }
+  unsubscribeBooking();
+  if(toBoard===true){ state.table=null; state.seat=null; toast('부킹이 취소되었습니다.'); go('board'); } else go('seats');
+}
+async function restoreMyBooking(member){
+  let bk=null;
+  try{ bk = await findActiveBookingByPhone(member.phone); }catch(e){}
+  if(!bk) return false;
+  if(bk.status==='confirmed' && !(bk.confirmedAt && Date.now()-bk.confirmedAt < 4*3600000)) return false;
+  const br = branches.find(x=>x.name===bk.branch);
+  const t = br && br.tables.find(x=>x.no===bk.tableNo);
+  if(!t) return false;
+  state.branch = br; state.table = t; state.seat = bk.seatIdx;
+  state.bookingStartTime = bk.bookingStartTime || Date.now();
+  state.userType = 'member'; state.currentBooking = bk; state.stayBranchName = br.name;
+  if(bk.status==='confirmed'){
+    const mm = member;
+    t.occupants[bk.seatIdx] = { phone: mm.phone, nick: mm.nick, score: t.gameType==='3구' ? mm.score3 : mm.score4, endEst:'', enterTime: state.bookingStartTime, ggankbukingFree:false };
+    state.enteredSeatRef = t.occupants[bk.seatIdx];
+    toast(`${bk.tableNo}번 대 ${bk.seatIdx+1}번 자리 이용중입니다.`);
+    go('done');
+    return true;
+  }
+  t.occupants[bk.seatIdx] = { nick:'부킹중', pendingBooking:true, pendingMember:member, phone:member.phone };
+  toast(`${bk.tableNo}번 대 ${bk.seatIdx+1}번 자리 부킹중입니다.`);
+  startBookingWait(t);
+  return true;
+}
+function finalizeBookingEntry(){
+  const m = state.currentMember;
+  const t = state.table;
+  const onDuty = isOnGgankbukingDuty(state.branch, m);
+  const endEst = new Date(Date.now()+60*60000).toTimeString().slice(0,5);
+  t.occupants[state.seat] = { phone: m.phone, nick: m.nick, score: t.gameType==='3구' ? m.score3 : m.score4, endEst, enterTime: state.bookingStartTime, ggankbukingFree: onDuty };
+  state.enteredSeatRef = t.occupants[state.seat];
+  unsubscribeBooking();
+  toast('이용중으로 전환되었습니다.');
+  if(state.screen==='bookingWait') go('done'); else render();
+}
+function wireScreenEvents(){
+  const goMember = document.getElementById('goMember');
+  if(goMember) goMember.onclick = ()=>{
+    if(state.currentMember && sess && !sessExpired(sess)){ state.userType='member'; subscribeMember(state.currentMember.phone); state.memberEditMode=false; go('memberInfo'); return; }
+    state.userType='member'; go('memberPhone');
+  };
+  const stayCard = document.getElementById('stayCard');
+  if(stayCard) stayCard.onclick = ()=>{ const st=activeStay(); focusStayBranch(); if(st) go(st.kind==='booking' ? 'bookingWait' : 'done'); };
+  const stayEndBtn = document.getElementById('stayEndBtn');
+  if(stayEndBtn) stayEndBtn.onclick = (e)=>{ e.stopPropagation(); const st=activeStay(); if(!st) return; focusStayBranch(); if(st.kind==='booking') cancelMyBooking(true); else go('checkout'); };
+  const goLogout = document.getElementById('goLogout');
+  if(goLogout) goLogout.onclick = ()=>doLogout('로그아웃되었습니다.');
+  const goGuest = document.getElementById('goGuest');
+  if(goGuest) goGuest.onclick = ()=>{ if(state.currentMember){ toast('회원 로그인 중입니다. 비회원 가입은 로그아웃 후 가능합니다.'); return; } state.userType='guest'; state.memberPhone=null; pendingSmsCode=null; go('fullSignup'); };
+
+  const goOtherBranches = document.getElementById('goOtherBranches');
+  if(goOtherBranches) goOtherBranches.onclick = ()=>go('otherBranches');
+  const backToCurrent = document.getElementById('backToCurrent');
+  if(backToCurrent) backToCurrent.onclick = ()=>{
+    state.branch = branches[CURRENT_BRANCH_INDEX];
+    state.isOtherBranchPreview = false;
+    go('board');
+  };
+  document.querySelectorAll('[data-otherbranch]').forEach(el=>{
+    el.onclick = ()=>{
+      state.branch = branches[Number(el.dataset.otherbranch)];
+      state.isOtherBranchPreview = true;
+      go('board');
+    };
+  });
+  const branchSearch = document.getElementById('branchSearch');
+  if(branchSearch) branchSearch.oninput = ()=>{
+    const q = branchSearch.value.trim();
+    const others = branches.filter((b,i)=>i!==CURRENT_BRANCH_INDEX && b.name.includes(q));
+    document.getElementById('otherBranchList').innerHTML = others.map(b=>`
+        <div class="table-card" data-otherbranch="${branches.indexOf(b)}">
+          <div class="table-card-head">
+            <span class="table-no">${b.name}</span>
+            <span class="table-status open">가입/보기 ›</span>
+          </div>
+        </div>`).join('') || '<p style="color:var(--muted);text-align:center;">검색 결과가 없습니다.</p>';
+    document.querySelectorAll('[data-otherbranch]').forEach(el=>{
+      el.onclick = ()=>{
+        state.branch = branches[Number(el.dataset.otherbranch)];
+        state.isOtherBranchPreview = true;
+        go('board');
+      };
+    });
+  };
+
+  const memberPhoneSubmit = document.getElementById('memberPhoneSubmit');
+  if(memberPhoneSubmit) memberPhoneSubmit.onclick = async ()=>{
+    const raw = document.getElementById('memberPhoneInput').value.trim();
+    const digits = raw.replace(/[^0-9]/g,'');
+    const pw = document.getElementById('memberPwInput').value.trim();
+    const msgEl = document.getElementById('memberLoginMsg');
+    if(digits.length!==11){ msgEl.textContent='핸드폰번호 11자리를 입력하세요.'; return; }
+    state.memberPhone = digits;
+    memberPhoneSubmit.disabled = true; memberPhoneSubmit.textContent = '확인 중...';
+    let member = await loadMember(digits);
+    if(!member){
+      toast('가입된 회원이 없습니다. 회원가입으로 이동합니다.');
+      pendingSmsCode = null;
+      go('fullSignup');
+      return;
+    }
+    if(member.password !== pw){
+      memberPhoneSubmit.disabled = false; memberPhoneSubmit.textContent = '로그인';
+      msgEl.textContent = '비밀번호가 일치하지 않습니다. 안 되면 비밀번호 찾기를 이용하세요.';
+      return;
+    }
+    toast('로그인이 완료되었습니다.');
+    state.currentMember = member;
+    sessStart(digits);
+    subscribeMember(digits);
+    state.memberEditMode = false;
+    if(await restoreMyBooking(member)) return;
+    go('memberInfo');
+  };
+
+  const memberFindPwBtn = document.getElementById('memberFindPwBtn');
+  if(memberFindPwBtn) memberFindPwBtn.onclick = ()=>{
+    const digits = document.getElementById('memberPhoneInput').value.replace(/[^0-9]/g,'');
+    state.memberPhone = digits || null;
+    pendingSmsCode = null;
+    go('findPassword');
+  };
+
+  const fpSendBtn = document.getElementById('fpSendBtn');
+  if(fpSendBtn) fpSendBtn.onclick = async ()=>{
+    const digits = document.getElementById('fpPhone').value.replace(/[^0-9]/g,'');
+    const msgEl = document.getElementById('fpMsg');
+    if(digits.length!==11){ msgEl.textContent='핸드폰번호 11자리를 입력하세요.'; return; }
+    const member = await loadMember(digits);
+    if(!member){ msgEl.textContent='가입된 회원이 없습니다.'; return; }
+    state.memberPhone = digits;
+    pendingSmsCode = String(Math.floor(100000+Math.random()*900000));
+    toast(`(데모) ${digits}로 인증번호가 발송되었습니다.`);
+    go('findPassword');
+  };
+
+  const fpResetBtn = document.getElementById('fpResetBtn');
+  if(fpResetBtn) fpResetBtn.onclick = async ()=>{
+    const code = document.getElementById('fpCode').value.trim();
+    const msgEl = document.getElementById('fpMsg');
+    if(code !== pendingSmsCode){ msgEl.textContent='인증번호가 일치하지 않습니다.'; return; }
+    const newPw = document.getElementById('fpNewPw').value.trim();
+    if(newPw.length<4){ msgEl.textContent='비밀번호는 4자리 이상 입력하세요.'; return; }
+    const member = await loadMember(state.memberPhone);
+    member.password = newPw;
+    await saveMember(member);
+    pendingSmsCode = null;
+    toast('비밀번호가 재설정되었습니다. 새 비밀번호로 로그인하세요.');
+    go('memberPhone');
+  };
+
+  const miEdit = document.getElementById('miEdit');
+  if(miEdit) miEdit.onclick = ()=>{ go('pwCheck'); };
+  const pcOk = document.getElementById('pcOk');
+  if(pcOk) pcOk.onclick = ()=>{
+    const v = document.getElementById('pcPw').value.trim();
+    if(state.currentMember && v===state.currentMember.password){ state.memberEditMode = true; go('memberInfo'); }
+    else document.getElementById('pcMsg').textContent = '비밀번호가 일치하지 않습니다.';
+  };
+  const miLogout = document.getElementById('miLogout');
+  if(miLogout) miLogout.onclick = ()=>doLogout('로그아웃되었습니다.');
+  const miCancel = document.getElementById('miCancel');
+  if(miCancel) miCancel.onclick = ()=>{ state.memberEditMode = false; go('memberInfo'); };
+  const miSave = document.getElementById('miSave');
+  if(miSave) miSave.onclick = async ()=>{
+    const m = state.currentMember;
+    const oldPhone = m.phone;
+    m.name = document.getElementById('miName').value.trim();
+    m.nick = document.getElementById('miNick').value.trim() || m.nick;
+    const newPhone = document.getElementById('miPhone').value.replace(/[^0-9]/g,'');
+    const newPw = document.getElementById('miPw').value.trim();
+    if(newPw){
+      if(newPw.length<4){ toast('비밀번호는 4자리 이상 입력해주세요.'); return; }
+      m.password = newPw;
+    }
+    const score4Raw = document.getElementById('miScore4').value.trim();
+    const score3Raw = document.getElementById('miScore3').value.trim();
+    m.score4 = score4Raw===''? 50 : Number(score4Raw);
+    m.score3 = score3Raw===''? 5 : Number(score3Raw);
+    if(newPhone && newPhone!==oldPhone){
+      m.phone = newPhone;
+      await saveMember(m);
+      await deleteMemberDoc(oldPhone);
+      state.memberPhone = newPhone;
+    } else {
+      await saveMember(m);
+    }
+    state.memberEditMode = false;
+    toast('회원정보가 저장되었습니다.');
+    go('memberInfo');
+  };
+  const miNext = document.getElementById('miNext');
+  if(miNext) miNext.onclick = ()=>go('tables');
+
+  const goGgankbuking = document.getElementById('goGgankbuking');
+  if(goGgankbuking) goGgankbuking.onclick = ()=>go('ggankbuking');
+
+  document.querySelectorAll('[data-slot]').forEach(el=>{
+    el.onclick = ()=>{
+      const slotKey = el.dataset.slot;
+      const b = state.branch;
+      const m = state.currentMember;
+      const [slotDate, slotKeyOnly] = [slotKey.slice(0,10), slotKey.slice(11)];
+      const slotDef = GGANBUKING_SLOTS.find(s=>s.key===slotKeyOnly);
+      const isToday = slotDate === dateKey(new Date());
+      if(isToday && slotDef && new Date().getHours() >= slotDef.endHour){ toast('이미 지난 시간대는 신청할 수 없습니다.'); return; }
+      if(b.ggankbukingSchedule[slotKey]) return; // 이미 마감된 슬롯
+      if(m.score4 < (b.ggankbukingMinScore||0)){ toast('깐부킹 신청 자격(당구점수)이 부족합니다.'); return; }
+      const dateOfSlot = slotKey.slice(0,10);
+      const alreadyToday = Object.entries(b.ggankbukingSchedule).some(([k,v])=>v.phone===m.phone && k.slice(0,10)===dateOfSlot);
+      if(alreadyToday){ toast('하루에 한 시간대만 신청할 수 있습니다.'); return; }
+      b.ggankbukingSchedule[slotKey] = { phone: m.phone, nick: m.nick, score4: m.score4 };
+      toast('깐부킹 신청이 완료되었습니다.');
+      go('ggankbuking');
+    };
+  });
+  document.querySelectorAll('[data-cancelslot]').forEach(el=>{
+    el.onclick = ()=>{
+      const slotKey = el.dataset.cancelslot;
+      delete state.branch.ggankbukingSchedule[slotKey];
+      toast('깐부킹 신청이 취소되었습니다.');
+      go('ggankbuking');
+    };
+  });
+
+  const fsPhoneInput = document.getElementById('fsPhone');
+  if(fsPhoneInput) fsPhoneInput.oninput = ()=>{
+    let d = fsPhoneInput.value.replace(/[^0-9]/g,'').slice(0,11);
+    fsPhoneInput.value = formatPhoneDisplay(d);
+  };
+
+  ['memberPhoneInput','fpPhone','authPhone'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el) el.oninput = ()=>{ el.value = formatPhoneDisplay(el.value.replace(/[^0-9]/g,'').slice(0,11)); };
+  });
+
+  const fsSendBtn = document.getElementById('fsSendBtn');
+  if(fsSendBtn) fsSendBtn.onclick = ()=>{
+    const name = document.getElementById('fsName').value.trim();
+    const nick = document.getElementById('fsNick').value.trim();
+    const phone = document.getElementById('fsPhone').value.replace(/[^0-9]/g,'');
+    const pw = document.getElementById('fsPw').value.trim();
+    if(!name){ toast('이름을 입력해주세요.'); return; }
+    if(!nick){ toast('별명을 입력해주세요.'); return; }
+    if(phone.length!==11){ toast('휴대폰 번호 11자리를 정확히 입력해주세요.'); return; }
+    if(pw.length<4){ toast('비밀번호는 4자리 이상 입력해주세요.'); return; }
+    state.memberPhone = phone;
+    pendingSmsCode = String(Math.floor(100000+Math.random()*900000));
+    toast(`(데모) ${phone}로 인증번호가 발송되었습니다.`);
+    go('fullSignup');
+  };
+
+  const fsConfirmBtn = document.getElementById('fsConfirmBtn');
+  if(fsConfirmBtn) fsConfirmBtn.onclick = async ()=>{
+    const code = document.getElementById('fsCode').value.trim();
+    if(code !== pendingSmsCode){ toast('인증번호가 일치하지 않습니다.'); return; }
+    const name = document.getElementById('fsName').value.trim();
+    const nick = document.getElementById('fsNick').value.trim();
+    const phone = document.getElementById('fsPhone').value.replace(/[^0-9]/g,'');
+    const pw = document.getElementById('fsPw').value.trim();
+    const score4 = document.getElementById('fsScore4').value.trim()===''? 50 : Number(document.getElementById('fsScore4').value);
+    const score3 = document.getElementById('fsScore3').value.trim()===''? 5 : Number(document.getElementById('fsScore3').value);
+    let member = await loadMember(phone);
+    if(!member) member = { name, nick, phone, password:pw, score4, score3, pointsByBranch:{} };
+    else { member.name = name; member.nick = nick; member.password = pw; member.score4 = score4; member.score3 = score3; }
+    await saveMember(member);
+    pendingSmsCode = null;
+    state.currentMember = member;
+    state.memberPhone = phone;
+    toast(`${name}(${nick})님 가입이 완료되었습니다.`);
+    state.userType = 'member'; // 정식 가입(SMS인증) 완료 시점부터는 비회원 구분 없이 동일하게 처리
+    sessStart(phone);
+    subscribeMember(phone);
+    state.memberEditMode = false;
+    go('memberInfo');
+  };
+
+
+
+
+
+  document.querySelectorAll('[data-table]').forEach(el=>{
+    el.onclick = ()=>{
+      const t = state.branch.tables[Number(el.dataset.table)];
+      const n = t.occupants.filter(Boolean).length;
+      if(activeStay()){ toast('이미 부킹중/이용중입니다. 처음 화면의 카드에서 확인하거나 종료해 주세요.'); return; }
+      if(n>=capOf(t)){ toast('이미 '+capOf(t)+'명이 모두 이용중입니다.'); return; }
+      state.table = t;
+      go('seats');
+    };
+  });
+
+  document.querySelectorAll('[data-seat]').forEach(el=>{
+    el.onclick = async ()=>{
+      if(el.disabled) return;
+      state.seat = Number(el.dataset.seat);
+      if(state.userType!=='member'){ go('auth'); return; }
+      const m = state.currentMember;
+      const t = state.table;
+      // 한 회원은 한 곳만 부킹 가능 (이미 부킹중/이용중이면 새 부킹 불가)
+      const holdsSeat = branches.some(br=>br.tables.some(tb=>tb.occupants.some(o=>o && (o.phone===m.phone || (o.pendingMember && o.pendingMember.phone===m.phone)))));
+      let dbHolds = false;
+      try { const ex = await findActiveBookingByPhone(m.phone); dbHolds = !!(ex && ex.status==='pending'); } catch(e){}
+      if(holdsSeat || dbHolds){ toast('이미 부킹중입니다. 먼저 취소하거나 이용을 마쳐주세요.'); return; }
+      const bookingStartTime = Date.now();
+      const id = bookingDocId(state.branch.name, t.no, state.seat);
+      const booking = { id, branch: state.branch.name, tableNo: t.no, seatIdx: state.seat, phone: m.phone, nick: m.nick, status:'pending', bookingStartTime };
+      state.bookingStartTime = bookingStartTime;
+      t.occupants[state.seat] = { nick:'부킹중', pendingBooking:true, pendingMember:m, phone:m.phone };
+      state.currentBooking = booking;
+
+      if(dbReady){
+        withTimeout(claudeDb.doc('bookings/'+id).set(booking), 5000).catch(()=>{ dbReady=false; });
+        startBookingWait(t);
+      } else {
+        finalizeBookingEntry();
+      }
+    };
+  });
+
+  const authSubmit = document.getElementById('authSubmit');
+  if(authSubmit) authSubmit.onclick = async ()=>{
+    const phone = document.getElementById('authPhone').value.replace(/[^0-9]/g,'');
+    if(!phone){ toast('휴대폰 번호를 입력해주세요.'); return; }
+    const nick = document.getElementById('authNick').value.trim();
+    if(!nick){ toast('별명을 입력해주세요.'); return; }
+    let member = await loadMember(phone);
+    if(!member){
+      member = { name:'', nick, phone, score4:0, score3:0, pointsByBranch:{} };
+      await saveMember(member);
+    }
+    state.table.occupants[state.seat] = { nick };
+    go('done');
+  };
+
+  const checkoutBtn = document.getElementById('checkoutBtn');
+  if(checkoutBtn) checkoutBtn.onclick = ()=>go('checkout');
+  const checkoutConfirm = document.getElementById('checkoutConfirm');
+  if(checkoutConfirm) checkoutConfirm.onclick = ()=>{
+    if(state.table && state.seat!=null){
+      state.table.occupants[state.seat] = null;
+      endBooking(state.branch, state.table, state.seat);
+    }
+    unsubscribeBooking();
+    toast('부킹이 종료되었습니다.');
+    pendingSmsCode=null;
+    if(state.userType==='member' && state.currentMember){ resetToBoard(true); } else { unsubscribeMember(); resetToBoard(false); }
+    go('board');
+  };
+
+  const doneRestart = document.getElementById('doneRestart');
+  if(doneRestart) doneRestart.onclick = ()=>{
+    pendingSmsCode=null;
+    if(state.userType==='member' && state.currentMember){ go('board'); return; }
+    unsubscribeMember(); resetToBoard(false);
+    go('board');
+  };
+}
+
+setInterval(()=>{
+  if(state.screen==='done' || state.screen==='bookingWait' || (state.screen==='board' && state.currentMember && activeStay())) render();
+  try{ sessTick(); }catch(e){}
+}, 1000);
+
+render(); // 화면을 즉시 먼저 그림 (db 연결을 기다리지 않음)
+initDb().then(async ()=>{ try{ if(await tryAutoLogin()){ if(state.screen==='board') render(); return; } }catch(e){} if(state.screen==='board') render(); }); // db는 백그라운드에서 연결, 완료되면 초기화면만 새로고침
+
+}
+// 화면에 직접 에러를 보여주는 진단용 배너
+window.addEventListener('error', function(ev){
+  try{
+    let banner = document.getElementById('__errBanner');
+    if(!banner){
+      banner = document.createElement('div');
+      banner.id = '__errBanner';
+      banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:999999;background:#B3261E;color:#fff;padding:10px 14px;font-size:13px;white-space:pre-wrap;max-height:40vh;overflow:auto;';
+      document.body.appendChild(banner);
+    }
+    banner.textContent += `[오류] ${ev.message} (${ev.filename}:${ev.lineno}:${ev.colno})\n`;
+  }catch(e){}
+});
+
+window.KKANBUKING_ROLE='customer';
+
+let staffInited = false, customerInited = false;
+const PAGE_MODE = 'customer';
+function showMode(mode){
+  const staffEls = ['viewport','overlay','toast','onScreenKeyboard'].map(id=>document.getElementById(id)).filter(Boolean);
+  const cbEl = document.getElementById('stageWrap');
+  if(mode==='customer'){
+    document.body.classList.add('customer-mode');
+    staffEls.forEach(el=>el.style.display='none');
+    if(cbEl) cbEl.style.display='block';
+    if(!customerInited){ customerInited = true; initCustomerApp(); }
+  } else {
+    document.body.classList.remove('customer-mode');
+    staffEls.forEach(el=>el.style.display='');
+    if(cbEl) cbEl.style.display='none';
+    if(!staffInited){ staffInited = true; initStaffApp(); }
+  }
+}
+showMode(PAGE_MODE==='customer' ? 'customer' : 'staff');
+</script>
+</body>
+</html>
