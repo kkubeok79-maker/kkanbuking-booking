@@ -547,6 +547,22 @@ const branches = [
 // ---------- 회원 샘플 데이터 (데모용) ----------
 let claudeDb = null;
 let dbReady = false;
+// 실제 운영: 데모 지점 대신 매장이 올려 둔 공개 정보(지점 공지·당구대 현황)를 보여준다
+function loadPublicBoard(){
+  branches.length=1;
+  const b=branches[0]; b.tables=[]; b.notice='';
+  const apply=(snap)=>{
+    const tabs=[];
+    snap.docs.forEach(d=>{ const t=d.data(); if(t && typeof t.no==='number') tabs.push({no:t.no,gameType:t.gameType,tableSize:t.tableSize,playerCount:t.playerCount,
+      occupants:(t.occupants||[]).map(o=>o?{nick:o.pending?'부킹중':o.nick,score:o.score,endEst:o.endEst,pendingBooking:!!o.pending}:null)}); });
+    tabs.sort((x,y)=>x.no-y.no); b.tables=tabs;
+    try{ render(); }catch(e){}
+  };
+  try{
+    claudeDb.collection('tablepub').onSnapshot(apply,()=>{});
+    claudeDb.doc('branchpub/'+b.name).onSnapshot(d=>{ if(d.exists){ b.notice=d.data().notice||''; try{ render(); }catch(e){} } },()=>{});
+  }catch(e){}
+}
 async function initDb(){
   try {
     const dbPromise = openSharedDb();
@@ -555,7 +571,7 @@ async function initDb(){
     dbReady = !!claudeDb;
   } catch(e){ dbReady = false; }
   if(!dbReady){ toast('공용 저장소 연결 실패 — 이 화면 안에서만 임시로 저장됩니다.'); return; }
-  if(window.__dbKind==='firebase') return; // 실제 Firebase에는 데모 회원을 넣지 않는다
+  if(window.__dbKind==='firebase'){ loadPublicBoard(); return; } // 실제 Firebase에는 데모 회원을 넣지 않는다
   // 예전 테스트 중 남아있을 수 있는 손상된 데이터를 덮어써서 데모 계정이 항상 정상 동작하도록 보정
   try {
     await claudeDb.doc('members/01012345678').set(sampleMembers['01012345678']);
