@@ -1,6 +1,10 @@
-# kkanbuking-booking (공개)
+# 깐부킹당구장 · 고객 부킹 + 직원용 페이지 (GitHub Pages)
 
-깐부킹당구장 고객 부킹 페이지입니다. 직원·관리자 기능은 포함되어 있지 않습니다.
-`index.html` 은 비공개 저장소의 `tools/build.py` 가 만든 `book.html` 입니다. 직접 수정하지 마세요.
+- 고객 부킹: `/` (index.html)
+- 직원용(점수판·가입·관리자): `/s-51ddab4faa/` 아래 — 주소는 직원에게만 알려주세요. 검색엔진에는 노출되지 않게 설정되어 있습니다.
+  - `/s-51ddab4faa/admin.html` 관리자
+  - `/s-51ddab4faa/join.html` 가입 태블릿
+  - `/s-51ddab4faa/score.html?table=1` ~ `?table=5` 점수판
 
-⚠ Firebase 로그인과 정식 접근 규칙 적용 전에는 GitHub Pages 를 켜지 마세요.
+보안은 주소를 숨기는 것이 아니라 **Firebase 로그인 + Firestore 규칙**으로 합니다. 코드에는 비밀번호가 없습니다.
+이 파일들은 `kkanbuking-store`(비공개)의 `tools/build.py` 결과물입니다. 수정은 그쪽에서 하고 결과물만 복사합니다.
