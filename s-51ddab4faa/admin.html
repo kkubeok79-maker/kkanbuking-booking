@@ -6992,6 +6992,7 @@ function initCustomerApp(){}
 // 화면에 직접 에러를 보여주는 진단용 배너
 window.addEventListener('error', function(ev){
   try{
+    if(/gstatic\.com|recaptcha|google\.com/i.test(String(ev.filename||''))) return;   // 구글 자동입력방지 내부 오류는 표시하지 않는다
     let banner = document.getElementById('__errBanner');
     if(!banner){
       banner = document.createElement('div');
