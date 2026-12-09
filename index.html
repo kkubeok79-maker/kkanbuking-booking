@@ -1654,6 +1654,11 @@ function wireScreenEvents(){
     if(el) el.oninput = ()=>{ el.value = formatPhoneDisplay(el.value.replace(/[^0-9]/g,'').slice(0,11)); };
   });
 
+  if(state.fsDraft && document.getElementById('fsName')){
+    const d=state.fsDraft;
+    document.getElementById('fsName').value=d.name||''; document.getElementById('fsNick').value=d.nick||'';
+    document.getElementById('fsPw').value=d.pw||''; document.getElementById('fsScore4').value=d.s4||''; document.getElementById('fsScore3').value=d.s3||'';
+  }
   const fsSendBtn = document.getElementById('fsSendBtn');
   if(fsSendBtn) fsSendBtn.onclick = async ()=>{
     const name = document.getElementById('fsName').value.trim();
@@ -1667,6 +1672,7 @@ function wireScreenEvents(){
     state.memberPhone = phone;
     if(!(await SMS.send(phone))) return;
     pendingSmsCode = 'sent';
+    state.fsDraft = { name, nick, pw, s4:document.getElementById('fsScore4').value, s3:document.getElementById('fsScore3').value };  // 화면이 다시 그려져도 입력값 유지
     go('fullSignup');
   };
 
@@ -1693,7 +1699,7 @@ function wireScreenEvents(){
       else { member.name = name; member.nick = nick; member.password = pw; member.score4 = score4; member.score3 = score3; }
     }
     await saveMember(member);
-    pendingSmsCode = null;
+    pendingSmsCode = null; state.fsDraft = null;
     state.currentMember = member;
     state.memberPhone = phone;
     toast(`${name}(${nick})님 가입이 완료되었습니다.`);
