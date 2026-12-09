@@ -507,12 +507,11 @@ const SMS = (function(){
     }
     return auth;
   }
-  function holder(){
-    let h=document.getElementById('smsRecaptcha');
-    if(!h){ h=document.createElement('div'); h.id='smsRecaptcha'; document.body.appendChild(h); }
-    return h;
+  function holder(){   // reCAPTCHA는 한 번 쓴 칸을 다시 쓸 수 없어서 매번 새 칸을 만든다
+    const old=document.getElementById('smsRecaptcha'); if(old) old.remove();
+    const h=document.createElement('div'); h.id='smsRecaptcha'; document.body.appendChild(h); return h;
   }
-  function resetVer(){ try{ if(ver) ver.clear(); }catch(e){} ver=null; const h=document.getElementById('smsRecaptcha'); if(h) h.innerHTML=''; }
+  function resetVer(){ try{ if(ver) ver.clear(); }catch(e){} ver=null; const h=document.getElementById('smsRecaptcha'); if(h) h.remove(); }
   const e164=p=>'+82'+String(p).replace(/\D/g,'').replace(/^0/,'');
   function errMsg(e){
     const c=(e&&e.code)||'';
