@@ -1551,8 +1551,9 @@ function wireScreenEvents(){
     if(!KAuth.pwOk(newPw)){ msgEl.textContent='비밀번호는 '+KAuth.pwRule()+' 입력하세요.'; return; }
     if(!(await SMS.check(state.memberPhone,code,true))){ msgEl.textContent='인증번호가 일치하지 않습니다.'; return; }
     if(KAuth.enabled()){
-      let exists=false;
-      try{ const md=await SMS.db().doc('members/'+state.memberPhone).get(); exists=!!(md&&md.exists); }catch(e){ exists=false; }
+      let exists=false, readErr='';
+      try{ const md=await SMS.db().doc('members/'+state.memberPhone).get(); exists=!!(md&&md.exists); }catch(e){ exists=false; readErr=(e&&e.code)||(e&&e.message)||'오류'; try{ console.error('[SMS-members]',e); }catch(_){} }
+      if(readErr){ await SMS.finish(); msgEl.textContent='회원 확인 중 오류가 발생했습니다. ('+readErr+') 잠시 후 다시 시도하거나 매장에 문의하세요.'; return; }
       if(!exists){ await SMS.finish(); msgEl.textContent='가입된 회원이 없습니다. 회원가입을 진행해 주세요.'; return; }
       const rr=await KAuth.selfReset(state.memberPhone,newPw);
       if(!rr.ok){ msgEl.textContent=rr.msg||'재설정에 실패했습니다.'; return; }
