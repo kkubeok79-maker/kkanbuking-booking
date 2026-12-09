@@ -496,7 +496,7 @@ const KAuth = (function(){
 
 /* ===== SMS 본인확인: Firebase 전화 인증(실제 문자) / 그 외 환경은 데모 ===== */
 const SMS = (function(){
-  let demo=null, conf=null, auth=null, ver=null, lastSent={}, busy=false;
+  let notify=function(m){ try{ console.log('[SMS]',m); }catch(e){} }, demo=null, conf=null, auth=null, ver=null, lastSent={}, busy=false;
   const fb=()=>window.firebase;
   const real=()=>window.__dbKind==='firebase' && !!(fb() && fb().auth);
   function getAuth(){
@@ -524,25 +524,26 @@ const SMS = (function(){
   }
   return {
     real,
+    setNotify(fn){ if(typeof fn==='function') notify=fn; },
     demoCode:()=>demo?demo.code:'',
     async send(phone){
       if(!real()){
         demo={phone, code:String(Math.floor(100000+Math.random()*900000))};
-        toast(`(데모) ${phone} 로 인증번호가 발송되었습니다: ${demo.code}`);
+        notify(`(데모) ${phone} 로 인증번호가 발송되었습니다: ${demo.code}`);
         return true;
       }
       const now=Date.now();
       if(busy) return false;
-      if(lastSent[phone] && now-lastSent[phone]<60000){ toast('재발송은 1분 후에 가능합니다.'); return false; }
+      if(lastSent[phone] && now-lastSent[phone]<60000){ notify('재발송은 1분 후에 가능합니다.'); return false; }
       busy=true;
       try{
         resetVer();
         ver=new (fb().auth.RecaptchaVerifier)(holder(),{size:'invisible'},getAuth().app);
         conf=await getAuth().signInWithPhoneNumber(e164(phone),ver);
         lastSent[phone]=now; conf._phone=phone;
-        toast('인증번호를 문자로 보냈습니다. (1~2분 걸릴 수 있습니다)');
+        notify('인증번호를 문자로 보냈습니다. (1~2분 걸릴 수 있습니다)');
         return true;
-      }catch(e){ resetVer(); conf=null; toast(errMsg(e)); return false; }
+      }catch(e){ resetVer(); conf=null; notify(errMsg(e)); return false; }
       finally{ busy=false; }
     },
     db(){ return fb().firestore(getAuth().app); },
@@ -600,6 +601,7 @@ async function openSharedDb(){
 }
 function initStaffApp(){}
 function initCustomerApp(){
+  SMS.setNotify(function(m){ toast(m); });
 
 // ---------- 데모용 샘플 데이터 (실제 매장 시스템과는 독립적인 프로토타입) ----------
 const branches = [
