@@ -1522,7 +1522,6 @@ function wireScreenEvents(){
 
   const memberFindPwBtn = document.getElementById('memberFindPwBtn');
   if(memberFindPwBtn) memberFindPwBtn.onclick = ()=>{
-    if(KAuth.enabled()){ toast('비밀번호 재설정은 매장 카운터(관리자)에 요청해 주세요.'); return; }
     const digits = document.getElementById('memberPhoneInput').value.replace(/[^0-9]/g,'');
     state.memberPhone = digits || null;
     pendingSmsCode = null;
@@ -1534,8 +1533,10 @@ function wireScreenEvents(){
     const digits = document.getElementById('fpPhone').value.replace(/[^0-9]/g,'');
     const msgEl = document.getElementById('fpMsg');
     if(digits.length!==11){ msgEl.textContent='핸드폰번호 11자리를 입력하세요.'; return; }
-    const member = await loadMember(digits);
-    if(!member){ msgEl.textContent='가입된 회원이 없습니다.'; return; }
+    if(!KAuth.enabled()){   // 로그인 전에는 회원 정보를 읽을 수 없으므로, 실제 서버에서는 문자 인증 뒤에 가입 여부를 확인한다
+      const member = await loadMember(digits);
+      if(!member){ msgEl.textContent='가입된 회원이 없습니다.'; return; }
+    }
     state.memberPhone = digits;
     if(!(await SMS.send(digits))) return;
     pendingSmsCode = 'sent';
@@ -1550,6 +1551,9 @@ function wireScreenEvents(){
     if(!KAuth.pwOk(newPw)){ msgEl.textContent='비밀번호는 '+KAuth.pwRule()+' 입력하세요.'; return; }
     if(!(await SMS.check(state.memberPhone,code,true))){ msgEl.textContent='인증번호가 일치하지 않습니다.'; return; }
     if(KAuth.enabled()){
+      let exists=false;
+      try{ const md=await SMS.db().doc('members/'+state.memberPhone).get(); exists=!!(md&&md.exists); }catch(e){ exists=false; }
+      if(!exists){ await SMS.finish(); msgEl.textContent='가입된 회원이 없습니다. 회원가입을 진행해 주세요.'; return; }
       const rr=await KAuth.selfReset(state.memberPhone,newPw);
       if(!rr.ok){ msgEl.textContent=rr.msg||'재설정에 실패했습니다.'; return; }
     }else{
