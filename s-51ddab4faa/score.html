@@ -521,7 +521,7 @@ const SMS = (function(){
     if(c.includes('quota')) return '오늘 문자 발송 한도를 초과했습니다. 매장에 문의하세요.';
     if(c.includes('billing') || c.includes('operation-not-allowed') || c.includes('app-not-authorized')) return '문자 인증 설정이 완료되지 않았습니다. 매장에 문의하세요.';
     if(c.includes('network')) return '네트워크 연결을 확인하세요.';
-    return '문자 발송에 실패했습니다. 잠시 후 다시 시도하세요.';
+    return '문자 발송에 실패했습니다. ('+(c||(e&&e.message)||'오류')+')';
   }
   return {
     real,
@@ -544,7 +544,7 @@ const SMS = (function(){
         lastSent[phone]=now; conf._phone=phone;
         notify('인증번호를 문자로 보냈습니다. (1~2분 걸릴 수 있습니다)');
         return true;
-      }catch(e){ resetVer(); conf=null; notify(errMsg(e)); return false; }
+      }catch(e){ try{ console.error('[SMS]',e&&e.code,e&&e.message); }catch(_){} resetVer(); conf=null; notify(errMsg(e)); return false; }
       finally{ busy=false; }
     },
     db(){ return fb().firestore(getAuth().app); },
